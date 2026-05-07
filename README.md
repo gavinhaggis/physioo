@@ -1,6 +1,8 @@
 # Physioo
 
-A personal physio exercise companion built as a Progressive Web App. Designed to be installed on Android and used daily without an account or backend.
+A personal physio exercise companion built as a Progressive Web App. Designed to be installed on Android and used daily without an account or backend. Reliant on local storage and sticky tape.
+
+[Live site](https://gavinhaggis.github.io/physioo/)
 
 ## Features
 
