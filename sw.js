@@ -1,4 +1,4 @@
-const CACHE_NAME = 'physio-v2';
+const CACHE_NAME = 'physio-v4';
 
 // Install: cache core assets
 self.addEventListener('install', event => {
@@ -23,17 +23,31 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
-// Fetch: serve from cache, fallback to network
+// Fetch: audio is cache-first (large, stable); everything else is network-first
+// so new deployments are always picked up when online, with cache fallback offline.
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+
+  if (url.pathname.endsWith('.mp3')) {
+    event.respondWith(
+      caches.match(event.request).then(r =>
+        r || fetch(event.request).then(res => {
+          caches.open(CACHE_NAME).then(c => c.put(event.request, res.clone()));
+          return res;
+        })
+      )
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      return cached || fetch(event.request).then(response => {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-        return response;
-      });
-    }).catch(() => caches.match('/index.html'))
+    fetch(event.request).then(response => {
+      caches.open(CACHE_NAME).then(cache => cache.put(event.request, response.clone()));
+      return response;
+    }).catch(() =>
+      caches.match(event.request).then(cached => cached || caches.match('index.html'))
+    )
   );
 });
 

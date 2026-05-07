@@ -92,13 +92,14 @@ const EXERCISES = [
 //  completions  — { 'YYYY-MM-DD': { 'exercise-id': sessionCount } }
 //  customExercises — user-defined exercises (same shape as EXERCISES entries)
 // ═══════════════════════════════════════════════════════
-const STATE_VERSION = 3;
+const STATE_VERSION = 4;
 
 let state = {
   version: STATE_VERSION,
   completions: {},
   customExercises: [],
   exerciseEdits: {},
+  hiddenExercises: [],
   settings: { daily: false, morningTime: '08:00', middayTime: '13:00', eveningTime: '19:00' },
   streak: 0
 };
@@ -106,7 +107,6 @@ let state = {
 // ── Migrations: v(n-1) → v(n) ──
 const MIGRATIONS = {
   1: s => {
-    // array-per-day → { id: count } object
     for (const [date, val] of Object.entries(s.completions || {})) {
       if (Array.isArray(val)) {
         const obj = {};
@@ -117,7 +117,6 @@ const MIGRATIONS = {
     return s;
   },
   2: s => {
-    // ensure new settings keys exist and customExercises array is present
     s.settings = s.settings || {};
     if (!s.settings.middayTime) s.settings.middayTime = '13:00';
     if (!Array.isArray(s.customExercises)) s.customExercises = [];
@@ -125,6 +124,10 @@ const MIGRATIONS = {
   },
   3: s => {
     if (!s.exerciseEdits) s.exerciseEdits = {};
+    return s;
+  },
+  4: s => {
+    if (!Array.isArray(s.hiddenExercises)) s.hiddenExercises = [];
     return s;
   },
 };
@@ -183,8 +186,11 @@ function saveState() {
 
 // ── Exercise helpers ──
 function getAllExercises() {
-  const edits = state.exerciseEdits || {};
-  const base = EXERCISES.map(ex => edits[ex.id] ? { ...ex, ...edits[ex.id] } : ex);
+  const edits  = state.exerciseEdits  || {};
+  const hidden = new Set(state.hiddenExercises || []);
+  const base = EXERCISES
+    .filter(ex => !hidden.has(ex.id))
+    .map(ex => edits[ex.id] ? { ...ex, ...edits[ex.id] } : ex);
   return [...base, ...(state.customExercises || [])];
 }
 
@@ -256,9 +262,15 @@ function getWeeklyDone(id) {
 
 function calcStreak() {
   const dailyExs = getAllExercises().filter(e => !e.weekly);
+  if (!dailyExs.length) { state.streak = 0; document.getElementById('streak-num').textContent = 0; return; }
   let streak = 0;
   let d = new Date();
-  while (dailyExs.length > 0) {
+  // If today isn't complete yet, start counting from yesterday so the streak
+  // reflects what the user has already maintained (not reset to 0 each morning)
+  const todayStr = d.toISOString().split('T')[0];
+  const todayDone = dailyExs.every(ex => (state.completions[todayStr]?.[ex.id] || 0) >= ex.sessions);
+  if (!todayDone) d.setDate(d.getDate() - 1);
+  while (true) {
     const key = d.toISOString().split('T')[0];
     const dayData = state.completions[key] || {};
     const allDone = dailyExs.every(ex => (dayData[ex.id] || 0) >= ex.sessions);
@@ -296,9 +308,9 @@ function renderToday() {
     'Start when you\'re ready 🌿',
     'Good start — keep going! 💪',
     'Halfway there, doing great 🙌',
-    'Almost there — so close! 🔥',
+    'Almost there, so close! 🔥',
     'One more to go! ⭐',
-    'All done — your knees thank you! 🎉'
+    'All done! 🎉'
   ];
   const msgIdx = pct === 100
     ? msgs.length - 1
@@ -316,20 +328,40 @@ function renderToday() {
     { key: 'balance',  label: 'Balance',  icon: '🧘' },
   ];
 
+  // Split into undone and done — done exercises go to a single pile at the bottom
+  const done = ex => isExerciseDone(ex.id);
+  const undoneDaily  = dailyExs.filter(ex => !done(ex));
+  const undoneWeekly = weeklyExs.filter(ex => !done(ex));
+  const doneAll      = allExs.filter(ex => done(ex));
+
+  const knownCategories = new Set(categories.map(c => c.key));
   categories.forEach(cat => {
-    const exs = dailyExs.filter(e => e.category === cat.key);
+    const exs = undoneDaily.filter(e => e.category === cat.key);
     if (!exs.length) return;
     list.appendChild(makeCatHeader(`${cat.icon}  ${cat.label}`));
     exs.forEach(ex => list.appendChild(buildCard(ex, cardIdx++)));
   });
 
-  // Weekly section
-  if (weeklyExs.length) {
-    list.appendChild(makeCatHeader('📅  This Week'));
-    weeklyExs.forEach(ex => list.appendChild(buildCard(ex, cardIdx++)));
+  // Catch-all for any custom exercise with an unrecognised category
+  const otherExs = undoneDaily.filter(e => !knownCategories.has(e.category));
+  if (otherExs.length) {
+    list.appendChild(makeCatHeader('🏃  Other'));
+    otherExs.forEach(ex => list.appendChild(buildCard(ex, cardIdx++)));
   }
 
-  if (doneCount === total && total > 0) setTimeout(() => celebrate(), 200);
+  // Weekly undone section
+  if (undoneWeekly.length) {
+    list.appendChild(makeCatHeader('📅  This Week'));
+    undoneWeekly.forEach(ex => list.appendChild(buildCard(ex, cardIdx++)));
+  }
+
+  // Done pile at the bottom
+  if (doneAll.length) {
+    list.appendChild(makeCatHeader('✅  Done'));
+    doneAll.forEach(ex => list.appendChild(buildCard(ex, cardIdx++)));
+  }
+
+  if (fullyDone === dailyExs.length && dailyExs.length > 0) setTimeout(() => celebrate(), 200);
 }
 
 function makeCatHeader(text) {
@@ -373,8 +405,10 @@ function buildCard(ex, index) {
   if (done) { btnClass += ' checked'; btnContent = '✓'; }
   else if (sessionsDone > 0) { btnClass += ' partial'; btnContent = sessionsDone; }
 
+  // Done: tapping the check opens the modal (for details / undo)
+  // Not done: tapping the check logs the session directly
   const btnClick = done
-    ? `onclick="event.stopPropagation()"`
+    ? `onclick="event.stopPropagation(); openModal('${ex.id}')"`
     : `onclick="event.stopPropagation(); logSession('${ex.id}')"`;
 
   card.innerHTML = `
@@ -387,8 +421,7 @@ function buildCard(ex, index) {
         ${sessionFooter}
       </div>
       <button class="${btnClass}" ${btnClick}
-        aria-label="${done ? 'All done' : `Log session for ${ex.name}`}"
-        ${done ? 'disabled' : ''}>
+        aria-label="${done ? 'Done — tap to view' : `Log session for ${ex.name}`}">
         ${btnContent}
       </button>
     </div>
@@ -471,8 +504,11 @@ function openModal(id) {
     timerSection.style.display = 'block';
     timerRemaining = ex.timerSecs;
     updateTimerDisplay(ex.timerSecs, ex.timerSecs);
-    document.getElementById('timer-start-btn').textContent = '▶ Start Timer';
+    document.getElementById('timer-start-btn').textContent = '▶ Start';
     document.getElementById('timer-start-btn').classList.remove('active');
+    document.getElementById('timer-reset-btn').style.display = 'none';
+    // Label: show "remaining" for long timers, "seconds" for short
+    document.getElementById('timer-lbl').textContent = ex.timerSecs >= 60 ? 'remaining' : 'seconds';
   } else {
     timerSection.style.display = 'none';
   }
@@ -585,50 +621,81 @@ function startTimer() {
   if (!ex?.timerSecs) return;
   timerRunning = true;
   const btn = document.getElementById('timer-start-btn');
+  const resetBtn = document.getElementById('timer-reset-btn');
   btn.textContent = '⏸ Pause';
   btn.classList.add('active');
+  resetBtn.style.display = 'flex';
 
   timerInterval = setInterval(() => {
     timerRemaining--;
     updateTimerDisplay(timerRemaining, ex.timerSecs);
     if (timerRemaining <= 0) {
-      stopTimer();
-      btn.textContent = '✓ Done!';
+      clearInterval(timerInterval);
+      timerRunning = false;
       playSound('check');
       vibrate([100, 50, 100]);
+
       if (!isExerciseDone(currentExId)) {
         logSession(currentExId);
         if (ex.sessions > 1) updateModalSessionUI();
         updateModalDoneBtn();
+      }
+
+      const allNowDone = isExerciseDone(currentExId);
+      if (!allNowDone) {
+        // More sessions remain — show brief "done" flash then auto-reset for next
+        btn.textContent = '✓ Session done!';
+        btn.classList.remove('active');
+        setTimeout(() => {
+          timerRemaining = ex.timerSecs;
+          updateTimerDisplay(timerRemaining, ex.timerSecs);
+          btn.textContent = '▶ Start';
+        }, 1500);
+      } else {
+        btn.textContent = '✓ All done!';
+        btn.classList.remove('active');
       }
     }
   }, 1000);
 }
 
 function stopTimer() {
+  if (!timerRunning) { clearInterval(timerInterval); return; }
   timerRunning = false;
   clearInterval(timerInterval);
   const btn = document.getElementById('timer-start-btn');
   if (btn && timerRemaining > 0) {
     const ex = getEx(currentExId);
-    btn.textContent = (ex && timerRemaining < ex.timerSecs) ? '▶ Resume' : '▶ Start Timer';
+    btn.textContent = (ex && timerRemaining < ex.timerSecs) ? '▶ Resume' : '▶ Start';
     btn.classList.remove('active');
   }
+}
+
+function resetTimer() {
+  const ex = getEx(currentExId);
+  if (!ex?.timed) return;
+  stopTimer();
+  timerRunning = false;
+  clearInterval(timerInterval);
+  timerRemaining = ex.timerSecs;
+  updateTimerDisplay(timerRemaining, ex.timerSecs);
+  const btn = document.getElementById('timer-start-btn');
+  if (btn) { btn.textContent = '▶ Start'; btn.classList.remove('active'); }
 }
 
 // ═══════════════════════════════════════════════════════
 //  CELEBRATE
 // ═══════════════════════════════════════════════════════
-let celebrated = false;
+let _celebratedDate = null;
 function celebrate() {
-  if (celebrated) return;
-  celebrated = true;
+  const today = todayKey();
+  if (_celebratedDate === today) return;
+  _celebratedDate = today;
   playSound('celebrate');
   vibrate([100, 50, 100, 50, 200]);
-  setTimeout(() => { celebrated = false; }, 5000);
   const container = document.getElementById('confetti-container');
   container.innerHTML = '';
-  const colors = ['#c4896a','#7a9e7e','#d4a53a','#ddb08e','#a8c5ab','#f5e6ba'];
+  const colors = ['#ffd966','#99e550','#d0eeaa','#37946e','#fff5c2','#fffaeb'];
   for (let i = 0; i < 60; i++) {
     const p = document.createElement('div');
     p.className = 'confetti-piece';
@@ -705,20 +772,61 @@ function confirmReset() {
 function renderExercisesInSettings() {
   const container = document.getElementById('settings-exercises-list');
   if (!container) return;
-  const customIds = new Set((state.customExercises || []).map(e => e.id));
-  container.innerHTML = getAllExercises().map(ex => `
-    <div class="settings-ex-row">
-      <span class="settings-ex-icon">${ex.icon}</span>
-      <div class="settings-ex-info">
-        <div class="settings-ex-name">${ex.name}</div>
-        <div class="settings-ex-meta">${ex.sessions > 1 ? ex.sessions + '× per day' : 'Once daily'}${ex.weekly ? ' · Weekly' : ''}</div>
-      </div>
-      <div class="settings-ex-actions">
-        <button class="settings-ex-btn" onclick="openExerciseEditor('${ex.id}')" aria-label="Edit">✏️</button>
-        ${customIds.has(ex.id) ? `<button class="settings-ex-btn settings-ex-delete" onclick="deleteCustomExercise('${ex.id}')" aria-label="Delete">🗑️</button>` : ''}
-      </div>
-    </div>
-  `).join('');
+  const customIds  = new Set((state.customExercises || []).map(e => e.id));
+  const hidden     = new Set(state.hiddenExercises || []);
+  const builtInIds = new Set(EXERCISES.map(e => e.id));
+
+  // Active exercises (visible in Today view)
+  const activeHtml = getAllExercises().map(ex => {
+    const isCustom   = customIds.has(ex.id);
+    const isBuiltIn  = builtInIds.has(ex.id);
+    const removeBtn  = isCustom
+      ? `<button class="settings-ex-btn settings-ex-delete" onclick="deleteCustomExercise('${ex.id}')" aria-label="Delete">🗑️</button>`
+      : `<button class="settings-ex-txt-btn" onclick="hideExercise('${ex.id}')">Remove</button>`;
+    return `
+      <div class="settings-ex-row">
+        <span class="settings-ex-icon">${ex.icon}</span>
+        <div class="settings-ex-info">
+          <div class="settings-ex-name">${ex.name}</div>
+          <div class="settings-ex-meta">${ex.sessions > 1 ? ex.sessions + '× per day' : 'Once daily'}${ex.weekly ? ' · Weekly' : ''}</div>
+        </div>
+        <div class="settings-ex-actions">
+          <button class="settings-ex-btn" onclick="openExerciseEditor('${ex.id}')" aria-label="Edit">✏️</button>
+          ${removeBtn}
+        </div>
+      </div>`;
+  }).join('');
+
+  // Hidden (built-in) exercises — shown so user can restore them
+  const hiddenBuiltIns = EXERCISES.filter(ex => hidden.has(ex.id));
+  const hiddenHtml = hiddenBuiltIns.length ? `
+    <div class="settings-ex-hidden-header">Removed from program</div>
+    ${hiddenBuiltIns.map(ex => `
+      <div class="settings-ex-row settings-ex-row--hidden">
+        <span class="settings-ex-icon" style="opacity:0.4">${ex.icon}</span>
+        <div class="settings-ex-info">
+          <div class="settings-ex-name" style="opacity:0.5">${ex.name}</div>
+        </div>
+        <button class="settings-ex-txt-btn" onclick="restoreExercise('${ex.id}')">Restore</button>
+      </div>`).join('')}
+  ` : '';
+
+  container.innerHTML = activeHtml + hiddenHtml;
+}
+
+function hideExercise(id) {
+  if (!confirm('Remove this exercise from your program? You can restore it any time in Settings.')) return;
+  state.hiddenExercises = [...new Set([...(state.hiddenExercises || []), id])];
+  saveState();
+  renderToday();
+  renderExercisesInSettings();
+}
+
+function restoreExercise(id) {
+  state.hiddenExercises = (state.hiddenExercises || []).filter(h => h !== id);
+  saveState();
+  renderToday();
+  renderExercisesInSettings();
 }
 
 let _editingExId = null;
@@ -737,7 +845,19 @@ function openExerciseEditor(id) {
   document.getElementById('editor-category').value = ex ? (ex.category || 'strength') : 'strength';
   document.getElementById('editor-delete-btn').style.display = (id && customIds.has(id)) ? '' : 'none';
 
+  const timedOn = ex ? !!ex.timed : false;
+  document.getElementById('editor-timer-toggle').classList.toggle('on', timedOn);
+  document.getElementById('editor-timer-duration').style.display = timedOn ? 'flex' : 'none';
+  document.getElementById('editor-timer-mins').value = ex?.timerSecs ? Math.floor(ex.timerSecs / 60) : 0;
+  document.getElementById('editor-timer-secs').value = ex?.timerSecs ? ex.timerSecs % 60 : 30;
+
   document.getElementById('editor-backdrop').classList.add('open');
+}
+
+function toggleEditorTimer() {
+  const btn = document.getElementById('editor-timer-toggle');
+  const on = btn.classList.toggle('on');
+  document.getElementById('editor-timer-duration').style.display = on ? 'flex' : 'none';
 }
 
 function closeExerciseEditor() {
@@ -751,28 +871,32 @@ function saveExerciseEdit() {
   const reps     = document.getElementById('editor-reps').value.trim();
   const desc     = document.getElementById('editor-desc').value.trim();
   const category = document.getElementById('editor-category').value;
+  const timedOn  = document.getElementById('editor-timer-toggle').classList.contains('on');
+  const tMins    = parseInt(document.getElementById('editor-timer-mins').value) || 0;
+  const tSecs    = parseInt(document.getElementById('editor-timer-secs').value) || 0;
+  const timerSecs = timedOn ? Math.max(1, tMins * 60 + tSecs) : null;
+  const timed     = timedOn && timerSecs > 0;
 
   if (!name) { document.getElementById('editor-name').focus(); return; }
 
+  const freq = sessions > 1 ? `${sessions}× daily` : 'Daily';
   const customIds = new Set((state.customExercises || []).map(e => e.id));
 
   if (!_editingExId) {
     state.customExercises = [...(state.customExercises || []), {
       id: 'custom-' + Date.now(),
       name, icon, sessions, reps, desc, category,
-      weekly: false,
-      freq: sessions > 1 ? `${sessions}× daily` : 'Daily',
-      timed: false, timerSecs: null,
+      weekly: false, freq, timed, timerSecs,
     }];
   } else if (customIds.has(_editingExId)) {
     state.customExercises = state.customExercises.map(ex =>
       ex.id === _editingExId
-        ? { ...ex, name, icon, sessions, reps, desc, category, freq: sessions > 1 ? `${sessions}× daily` : 'Daily' }
+        ? { ...ex, name, icon, sessions, reps, desc, category, freq, timed, timerSecs }
         : ex
     );
   } else {
     state.exerciseEdits = state.exerciseEdits || {};
-    state.exerciseEdits[_editingExId] = { name, icon, sessions, reps, desc };
+    state.exerciseEdits[_editingExId] = { name, icon, sessions, reps, desc, freq, timed, timerSecs };
   }
 
   saveState();

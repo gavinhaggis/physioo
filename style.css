@@ -2,31 +2,36 @@
 
 /* ── Variables ── */
 :root {
-  --cream: #f5ede3;
-  --warm-white: #faf7f3;
-  --clay: #c4896a;
-  --clay-light: #ddb08e;
-  --clay-dark: #9e6445;
-  --sage: #7a9e7e;
-  --sage-light: #a8c5ab;
-  --sage-dark: #4f7a54;
-  --charcoal: #2d2926;
-  --brown-mid: #6b5344;
-  --brown-light: #9a7d6f;
-  --surface: #eee5d9;
-  --surface-card: #faf5ef;
-  --text-primary: #2d2926;
-  --text-secondary: #6b5344;
-  --text-muted: #9a8578;
-  --border: rgba(180,140,110,0.2);
-  --shadow: rgba(45,41,38,0.08);
-  --streak-gold: #d4a53a;
-  --streak-light: #f5e6ba;
-  --streak-mid: #edd68a;
-  --streak-text: #7a5c1a;
-  --focus-ring: rgba(196,137,106,0.4);
+  /* Backgrounds */
+  --cream:        #f2efed;
+  --warm-white:   #fffaeb;
+  --surface:      #e6e3df;
+  --surface-card: #fffaeb;
+
+  /* Brand greens */
+  --clay:         #37946e;
+  --clay-light:   #99e550;
+  --clay-dark:    #2a7a5a;
+  --sage-light:   #d0eeaa;
+
+  /* Text */
+  --text-primary:   #222033;
+  --text-secondary: #4a4050;
+  --text-muted:     #7a6f6a;
+
+  /* Structure */
+  --border: rgba(212,206,202,0.7);
+  --shadow: rgba(34,32,51,0.08);
+
+  /* Streak / gold accent */
+  --streak-gold:  #ffd966;
+  --streak-light: #fff5c2;
+  --streak-text:  #4a3a00;
+
+  /* Interaction */
+  --focus-ring: rgba(255,217,102,0.5);
   --transition-fast: 0.15s ease;
-  --transition-mid: 0.25s ease;
+  --transition-mid:  0.25s ease;
 }
 
 /* ── Reset ── */
@@ -45,7 +50,7 @@ html, body {
 }
 
 body {
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   background: var(--cream);
   color: var(--text-primary);
   min-height: 100vh;
@@ -67,10 +72,10 @@ body {
 }
 
 .topbar-title {
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 26px;
   font-weight: 300;
-  color: var(--charcoal);
+  color: var(--text-primary);
   letter-spacing: 0.01em;
 }
 
@@ -87,13 +92,13 @@ body {
   display: flex;
   align-items: center;
   gap: 5px;
-  background: linear-gradient(135deg, var(--streak-light), var(--streak-mid));
+  background: linear-gradient(135deg, var(--streak-light), var(--streak-gold));
   border-radius: 20px;
   padding: 6px 12px;
   font-size: 13px;
   font-weight: 500;
   color: var(--streak-text);
-  box-shadow: 0 2px 8px rgba(212,165,58,0.25);
+  box-shadow: 0 2px 8px rgba(255,217,102,0.35);
   cursor: pointer;
   transition: transform 0.15s;
 }
@@ -148,15 +153,15 @@ body {
 }
 
 .today-count {
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 52px;
-  font-weight: 300;
+  font-weight: 500;
   line-height: 1;
 }
 
-.today-count span { font-size: 20px; opacity: 0.7; font-weight: 300; }
+.today-count span { font-size: 20px; opacity: 0.7; font-weight: 400; }
 
-.today-msg { font-size: 13px; opacity: 0.85; margin-top: 6px; font-weight: 300; }
+.today-msg { font-size: 13px; opacity: 0.85; margin-top: 6px; font-weight: 400; }
 
 .progress-ring-wrap {
   position: relative;
@@ -269,7 +274,7 @@ body {
   border-radius: 20px;
   padding: 2px 8px;
   font-size: 10px;
-  color: var(--brown-mid);
+  color: var(--text-secondary);
   margin-top: 4px;
   font-weight: 500;
   letter-spacing: 0.03em;
@@ -290,11 +295,11 @@ body {
   width: 8px; height: 8px;
   border-radius: 50%;
   background: var(--border);
-  border: 1px solid rgba(180,140,110,0.35);
+  border: 1px solid rgba(212,206,202,0.6);
   transition: background 0.2s;
 }
 
-.session-pip.done { background: var(--sage); border-color: var(--sage); }
+.session-pip.done { background: var(--clay-light); border-color: var(--clay-light); }
 
 .session-text { font-size: 10px; color: var(--text-muted); font-weight: 500; }
 
@@ -306,7 +311,7 @@ body {
   border-radius: 20px;
   padding: 2px 8px;
   font-size: 10px;
-  color: var(--brown-mid);
+  color: var(--text-secondary);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -329,15 +334,15 @@ body {
 }
 
 .check-btn.checked {
-  background: var(--sage);
-  border-color: var(--sage);
-  color: white;
+  background: var(--clay-light);
+  border-color: var(--clay-light);
+  color: var(--text-primary);
 }
 
 .check-btn.partial {
-  background: var(--clay-light);
-  border-color: var(--clay-light);
-  color: white;
+  background: var(--streak-gold);
+  border-color: var(--streak-gold);
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
 }
@@ -349,7 +354,7 @@ body {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 2px solid var(--sage);
+  border: 2px solid var(--clay-light);
   animation: pulse-ring 0.4s ease-out;
 }
 
@@ -357,7 +362,7 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(30,25,20,0.5);
+  background: rgba(34,32,51,0.55);
   z-index: 200;
   display: flex;
   align-items: flex-end;
@@ -400,10 +405,10 @@ body {
 }
 
 .modal-title {
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 28px;
   font-weight: 400;
-  color: var(--charcoal);
+  color: var(--text-primary);
   line-height: 1.2;
   flex: 1;
 }
@@ -443,7 +448,7 @@ body {
 }
 
 .modal-freq-chip {
-  background: linear-gradient(135deg, var(--clay-light), var(--clay));
+  background: linear-gradient(135deg, var(--clay), var(--clay-dark));
   color: white;
   border-radius: 20px;
   padding: 6px 14px;
@@ -475,10 +480,10 @@ body {
 }
 
 .modal-reps-value {
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 32px;
   font-weight: 400;
-  color: var(--charcoal);
+  color: var(--text-primary);
 }
 
 /* ── Session Tracker (modal) ── */
@@ -506,7 +511,7 @@ body {
 .session-slot-circle {
   width: 52px; height: 52px;
   border-radius: 50%;
-  border: 2px solid rgba(180,140,110,0.3);
+  border: 2px solid rgba(212,206,202,0.6);
   background: var(--warm-white);
   display: flex;
   align-items: center;
@@ -519,9 +524,9 @@ body {
 }
 
 .session-slot.done .session-slot-circle {
-  background: var(--sage);
-  border-color: var(--sage);
-  color: white;
+  background: var(--clay-light);
+  border-color: var(--clay-light);
+  color: var(--text-primary);
   font-size: 20px;
 }
 
@@ -533,7 +538,7 @@ body {
   font-weight: 500;
 }
 
-.session-slot.done .session-slot-label { color: var(--sage-dark); }
+.session-slot.done .session-slot-label { color: var(--clay); }
 
 .session-progress-text {
   text-align: center;
@@ -543,7 +548,7 @@ body {
   padding-top: 4px;
 }
 
-.session-progress-text.all-done { color: var(--sage-dark); font-weight: 500; }
+.session-progress-text.all-done { color: var(--clay); font-weight: 500; }
 
 .undo-session-btn {
   display: block;
@@ -555,7 +560,7 @@ body {
   background: none;
   border: none;
   cursor: pointer;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   padding: 6px;
   text-decoration: underline;
   text-decoration-color: var(--border);
@@ -587,10 +592,10 @@ body {
 }
 
 .timer-digits {
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 42px;
-  font-weight: 300;
-  color: var(--charcoal);
+  font-weight: 400;
+  color: var(--text-primary);
   line-height: 1;
 }
 
@@ -600,6 +605,14 @@ body {
   text-transform: uppercase;
   color: var(--text-muted);
   margin-top: 2px;
+}
+
+.timer-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
 }
 
 .timer-btn {
@@ -614,26 +627,42 @@ body {
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   transition: background 0.2s, transform 0.15s;
-  margin-top: 14px;
 }
 
 .timer-btn:active { transform: scale(0.96); }
 .timer-btn.active { background: var(--clay-dark); }
 
+.timer-reset-btn {
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 22px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+.timer-reset-btn:hover { border-color: var(--clay); color: var(--clay); }
+.timer-reset-btn:active { transform: scale(0.88) rotate(-45deg); }
+
 /* ── Done Button ── */
 .done-exercise-btn {
   width: 100%;
   padding: 16px;
-  background: var(--sage);
-  color: white;
+  background: var(--streak-gold);
+  color: var(--streak-text);
   border: none;
   border-radius: 14px;
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   transition: background 0.2s, transform 0.15s;
   margin-top: 8px;
   display: flex;
@@ -644,7 +673,7 @@ body {
 
 .done-exercise-btn:active { transform: scale(0.98); }
 .done-exercise-btn.undone { background: var(--surface); color: var(--text-muted); }
-.done-exercise-btn.complete { background: var(--sage-dark); }
+.done-exercise-btn.complete { background: var(--clay); color: white; }
 
 /* ── Bottom Nav ── */
 .bottom-nav {
@@ -668,7 +697,7 @@ body {
   transition: opacity 0.15s;
   border: none;
   background: transparent;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
 }
 
 .nav-icon { font-size: 22px; }
@@ -712,14 +741,14 @@ body {
 .history-pill.done {
   background: var(--sage-light);
   border-color: var(--sage-light);
-  color: var(--sage-dark);
+  color: var(--text-primary);
 }
 
 /* ── Settings ── */
 .settings-section { margin-bottom: 24px; }
 
 .settings-title {
-  font-family: 'Cormorant Garamond', serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 22px;
   font-weight: 400;
   margin-bottom: 4px;
@@ -752,7 +781,7 @@ body {
   flex-shrink: 0;
 }
 
-.toggle.on { background: var(--sage); }
+.toggle.on { background: var(--clay); }
 
 .toggle::after {
   content: '';
@@ -773,7 +802,7 @@ body {
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 14px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   color: var(--text-primary);
   width: 90px;
   text-align: center;
@@ -781,7 +810,7 @@ body {
 
 /* ── Install Banner ── */
 .install-banner {
-  background: linear-gradient(135deg, var(--sage), var(--sage-dark));
+  background: linear-gradient(135deg, var(--clay), var(--clay-dark));
   border-radius: 14px;
   padding: 14px 16px;
   margin: 16px 0;
@@ -798,14 +827,14 @@ body {
 
 .install-btn {
   background: white;
-  color: var(--sage-dark);
+  color: var(--clay);
   border: none;
   border-radius: 20px;
   padding: 7px 14px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   white-space: nowrap;
 }
 
@@ -891,13 +920,41 @@ body {
   border: 1.5px dashed var(--clay-light);
   border-radius: 14px;
   color: var(--clay-dark);
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: background var(--transition-fast);
 }
 .add-exercise-btn:hover { background: var(--surface-card); }
+
+.settings-ex-txt-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  font-family: 'Montserrat', sans-serif;
+  color: var(--text-muted);
+  padding: 4px 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+.settings-ex-txt-btn:hover { color: var(--text-primary); background: var(--surface); }
+
+.settings-ex-hidden-header {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 16px 0 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-ex-row--hidden { opacity: 0.6; }
 
 /* ── Exercise Editor Form ── */
 .editor-form { display: flex; flex-direction: column; gap: 14px; }
@@ -920,7 +977,7 @@ body {
   border: 1.5px solid var(--border);
   border-radius: 10px;
   padding: 10px 12px;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
   font-size: 15px;
   color: var(--text-primary);
   width: 100%;
