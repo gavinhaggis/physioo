@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#e8ddd0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Physioo">
+  <meta name="description" content="Your personal physio exercise companion">
+  <title>Physioo</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div>
+    <div class="topbar-title">Physioo</div>
+    <div class="topbar-sub">Your physio program</div>
+  </div>
+  <div class="streak-badge" onclick="showStreak()">
+    <span class="flame">🔥</span>
+    <span id="streak-num">0</span> day streak
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- TODAY VIEW -->
+  <div id="view-today" class="view active">
+
+    <!-- Install Banner -->
+    <div class="install-banner" id="install-banner" style="display:none">
+      <div class="install-banner-icon">📲</div>
+      <div class="install-banner-text">
+        <div class="install-banner-title">Add to Home Screen</div>
+        <div class="install-banner-sub">Get reminders &amp; quick access</div>
+      </div>
+      <button class="install-btn" onclick="triggerInstall()">Install</button>
+    </div>
+
+    <!-- Today Card -->
+    <div class="today-card">
+      <div class="today-label">Today's progress</div>
+      <div class="today-progress-row">
+        <div>
+          <div class="today-count" id="today-count">0 <span>/ 4</span></div>
+          <div class="today-msg" id="today-msg">Start when you're ready 🌿</div>
+        </div>
+        <div class="progress-ring-wrap">
+          <svg class="progress-ring" width="68" height="68">
+            <circle class="progress-ring-bg" cx="34" cy="34" r="28"/>
+            <circle class="progress-ring-fill" cx="34" cy="34" r="28"
+              id="progress-circle"
+              stroke-dasharray="175.9"
+              stroke-dashoffset="175.9"/>
+          </svg>
+          <div class="ring-pct" id="ring-pct" style="color:white">0%</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Exercise List (rendered by app.js) -->
+    <div class="section-header">Your exercises</div>
+    <div id="exercise-list"></div>
+
+  </div>
+
+  <!-- HISTORY VIEW -->
+  <div id="view-history" class="view">
+    <div class="section-header" style="margin-top:16px">Your history</div>
+    <div id="history-list"></div>
+  </div>
+
+  <!-- SETTINGS VIEW -->
+  <div id="view-settings" class="view">
+    <div class="section-header" style="margin-top:16px">Settings</div>
+
+    <div class="settings-section">
+      <div class="settings-title">Reminders</div>
+      <div class="settings-sub">Get nudged to do your exercises</div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-lbl">Daily reminder</div>
+          <div class="setting-sub">Remind me every day</div>
+        </div>
+        <button class="toggle" id="toggle-daily" onclick="toggleSetting('daily')"></button>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-lbl">Morning reminder</div>
+          <div class="setting-sub">Start your day right</div>
+        </div>
+        <input type="time" class="time-input" id="time-morning" value="08:00" onchange="saveTimes()">
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-lbl">Midday reminder</div>
+          <div class="setting-sub">Keep the momentum going</div>
+        </div>
+        <input type="time" class="time-input" id="time-midday" value="13:00" onchange="saveTimes()">
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-lbl">Evening reminder</div>
+          <div class="setting-sub">Wind down check-in</div>
+        </div>
+        <input type="time" class="time-input" id="time-evening" value="19:00" onchange="saveTimes()">
+      </div>
+
+      <div class="notif-info" id="notif-info">
+        <b>Enable notifications</b> when prompted to receive reminders. On Android, tap the toggle and allow when asked.
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-title">About</div>
+      <div class="settings-sub">Your program details</div>
+
+      <div class="setting-row">
+        <div>
+          <div class="setting-lbl">Program</div>
+          <div class="setting-sub">Knee Rehabilitation</div>
+        </div>
+        <span style="font-size:18px">🏥</span>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="setting-lbl">Started</div>
+          <div class="setting-sub">May 7, 2026</div>
+        </div>
+        <span style="font-size:18px">📅</span>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-title">Reset</div>
+      <div class="setting-row" style="cursor:pointer" onclick="confirmReset()">
+        <div>
+          <div class="setting-lbl" style="color:#c0392b">Reset all data</div>
+          <div class="setting-sub">Clear history and streak</div>
+        </div>
+        <span style="font-size:18px">🗑️</span>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- BOTTOM NAV -->
+<div class="bottom-nav">
+  <button class="nav-item active" id="nav-today" onclick="switchView('today')">
+    <span class="nav-icon">🏃</span>
+    <span class="nav-lbl">Today</span>
+  </button>
+  <button class="nav-item" id="nav-history" onclick="switchView('history')">
+    <span class="nav-icon">📊</span>
+    <span class="nav-lbl">History</span>
+  </button>
+  <button class="nav-item" id="nav-settings" onclick="switchView('settings')">
+    <span class="nav-icon">⚙️</span>
+    <span class="nav-lbl">Settings</span>
+  </button>
+</div>
+
+<!-- EXERCISE DETAIL MODAL -->
+<div class="modal-backdrop" id="modal-backdrop" onclick="closeModal(event)">
+  <div class="modal-sheet" id="modal-sheet">
+    <div class="modal-handle"></div>
+
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">Exercise</div>
+      <button class="modal-close" onclick="closeModalDirect()">✕</button>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- Icon + frequency chip -->
+      <div class="modal-icon-row">
+        <div class="modal-big-icon" id="modal-icon">🏋️</div>
+        <div class="modal-freq-chip" id="modal-freq">Daily</div>
+      </div>
+
+      <!-- Description -->
+      <div class="modal-desc" id="modal-desc"></div>
+
+      <!-- Prescription -->
+      <div class="modal-reps-card">
+        <div class="modal-reps-label">Prescription</div>
+        <div class="modal-reps-value" id="modal-reps"></div>
+      </div>
+
+      <!-- Session tracker (multi-session exercises only) -->
+      <div id="session-tracker" class="session-tracker-card" style="display:none">
+        <div class="modal-reps-label">Today's sessions</div>
+        <div class="session-slots" id="session-slots"></div>
+        <div class="session-progress-text" id="session-progress-text"></div>
+      </div>
+
+      <!-- Timer (timed exercises only) -->
+      <div id="timer-section" style="display:none">
+        <div class="timer-wrap">
+          <div class="timer-ring-wrap">
+            <svg class="timer-ring" width="160" height="160">
+              <circle class="timer-ring-bg" cx="80" cy="80" r="68"/>
+              <circle class="timer-ring-fill" cx="80" cy="80" r="68"
+                id="timer-ring-fill"
+                stroke-dasharray="427.3"
+                stroke-dashoffset="0"/>
+            </svg>
+            <div class="timer-display">
+              <div class="timer-digits" id="timer-digits">0:60</div>
+              <div class="timer-lbl">seconds</div>
+            </div>
+          </div>
+          <br>
+          <button class="timer-btn" id="timer-start-btn" onclick="toggleTimer()">▶ Start Timer</button>
+        </div>
+      </div>
+
+      <!-- Primary action button -->
+      <button class="done-exercise-btn" id="done-exercise-btn" onclick="toggleExerciseDone()">
+        ✓ &nbsp;Mark as Done
+      </button>
+
+      <!-- Undo last session (multi-session only) -->
+      <button class="undo-session-btn" id="undo-session-btn"
+        onclick="modalUndoSession()" style="display:none">
+        ↩ Undo last session
+      </button>
+
+    </div>
+  </div>
+</div>
+
+<!-- CONFETTI -->
+<div class="confetti-container" id="confetti-container"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
