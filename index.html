@@ -145,6 +145,13 @@
     </div>
 
     <div class="settings-section">
+      <div class="settings-title">Exercises</div>
+      <div class="settings-sub">Your exercise program</div>
+      <div id="settings-exercises-list"></div>
+      <button class="add-exercise-btn" onclick="openExerciseEditor(null)">+ Add exercise</button>
+    </div>
+
+    <div class="settings-section">
       <div class="settings-title">Reset</div>
       <div class="setting-row" style="cursor:pointer" onclick="confirmReset()">
         <div>
@@ -240,6 +247,58 @@
         ↩ Undo last session
       </button>
 
+    </div>
+  </div>
+</div>
+
+<!-- EXERCISE EDITOR MODAL -->
+<div class="modal-backdrop" id="editor-backdrop" onclick="if(event.target===this)closeExerciseEditor()">
+  <div class="modal-sheet" id="editor-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title" id="editor-heading">New Exercise</div>
+      <button class="modal-close" onclick="closeExerciseEditor()">✕</button>
+    </div>
+    <div class="modal-body editor-form">
+
+      <div class="editor-row">
+        <div class="editor-field editor-field-icon">
+          <label class="editor-label">Emoji</label>
+          <input class="editor-input editor-emoji" id="editor-icon" type="text" maxlength="4" placeholder="💪">
+        </div>
+        <div class="editor-field" style="flex:1">
+          <label class="editor-label">Name</label>
+          <input class="editor-input" id="editor-name" type="text" placeholder="Exercise name">
+        </div>
+      </div>
+
+      <div class="editor-row">
+        <div class="editor-field" style="flex:1">
+          <label class="editor-label">Category</label>
+          <select class="editor-input editor-select" id="editor-category">
+            <option value="cardio">Cardio</option>
+            <option value="strength">Strength</option>
+            <option value="balance">Balance</option>
+          </select>
+        </div>
+        <div class="editor-field" style="width:90px">
+          <label class="editor-label">Pips / day</label>
+          <input class="editor-input editor-num" id="editor-sessions" type="number" min="1" max="10" value="1">
+        </div>
+      </div>
+
+      <div class="editor-field">
+        <label class="editor-label">Reps / prescription</label>
+        <input class="editor-input" id="editor-reps" type="text" placeholder="e.g. 10 reps · 3 sets">
+      </div>
+
+      <div class="editor-field">
+        <label class="editor-label">Description</label>
+        <textarea class="editor-input editor-textarea" id="editor-desc" rows="3" placeholder="Instructions..."></textarea>
+      </div>
+
+      <button class="done-exercise-btn" style="margin-top:8px" onclick="saveExerciseEdit()">Save exercise</button>
+      <button class="undo-session-btn" id="editor-delete-btn" onclick="deleteCustomExercise(_editingExId)" style="color:#c0392b;margin-top:4px">Delete exercise</button>
     </div>
   </div>
 </div>

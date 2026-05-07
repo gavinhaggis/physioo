@@ -852,3 +852,89 @@ body {
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: translateY(0); }
 }
+
+/* ── Exercise List in Settings ── */
+.settings-ex-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.settings-ex-row:last-child { border-bottom: none; }
+
+.settings-ex-icon { font-size: 22px; min-width: 28px; text-align: center; }
+
+.settings-ex-info { flex: 1; min-width: 0; }
+.settings-ex-name { font-size: 14px; font-weight: 500; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings-ex-meta { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+
+.settings-ex-actions { display: flex; gap: 4px; }
+.settings-ex-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  opacity: 0.7;
+  transition: opacity var(--transition-fast), background var(--transition-fast);
+}
+.settings-ex-btn:hover { opacity: 1; background: var(--surface); }
+
+.add-exercise-btn {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px;
+  background: var(--surface);
+  border: 1.5px dashed var(--clay-light);
+  border-radius: 14px;
+  color: var(--clay-dark);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.add-exercise-btn:hover { background: var(--surface-card); }
+
+/* ── Exercise Editor Form ── */
+.editor-form { display: flex; flex-direction: column; gap: 14px; }
+
+.editor-row { display: flex; gap: 12px; }
+
+.editor-field { display: flex; flex-direction: column; gap: 5px; }
+.editor-field-icon { width: 68px; }
+
+.editor-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.editor-input {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 15px;
+  color: var(--text-primary);
+  width: 100%;
+  transition: border-color var(--transition-fast);
+}
+.editor-input:focus { outline: none; border-color: var(--clay); }
+
+.editor-emoji { font-size: 20px; text-align: center; padding: 8px 6px; }
+.editor-num   { text-align: center; }
+
+.editor-select { appearance: none; cursor: pointer; }
+
+.editor-textarea {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+}

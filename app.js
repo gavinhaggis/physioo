@@ -88,12 +88,45 @@ const EXERCISES = [
 
 // ═══════════════════════════════════════════════════════
 //  STATE & STORAGE
-//  completions: { 'YYYY-MM-DD': { 'exercise-id': sessionCount } }
+//  version      — schema version, incremented with each breaking change
+//  completions  — { 'YYYY-MM-DD': { 'exercise-id': sessionCount } }
+//  customExercises — user-defined exercises (same shape as EXERCISES entries)
 // ═══════════════════════════════════════════════════════
+const STATE_VERSION = 3;
+
 let state = {
+  version: STATE_VERSION,
   completions: {},
+  customExercises: [],
+  exerciseEdits: {},
   settings: { daily: false, morningTime: '08:00', middayTime: '13:00', eveningTime: '19:00' },
   streak: 0
+};
+
+// ── Migrations: v(n-1) → v(n) ──
+const MIGRATIONS = {
+  1: s => {
+    // array-per-day → { id: count } object
+    for (const [date, val] of Object.entries(s.completions || {})) {
+      if (Array.isArray(val)) {
+        const obj = {};
+        val.forEach(id => { obj[id] = 1; });
+        s.completions[date] = obj;
+      }
+    }
+    return s;
+  },
+  2: s => {
+    // ensure new settings keys exist and customExercises array is present
+    s.settings = s.settings || {};
+    if (!s.settings.middayTime) s.settings.middayTime = '13:00';
+    if (!Array.isArray(s.customExercises)) s.customExercises = [];
+    return s;
+  },
+  3: s => {
+    if (!s.exerciseEdits) s.exerciseEdits = {};
+    return s;
+  },
 };
 
 // ═══════════════════════════════════════════════════════
@@ -126,21 +159,22 @@ function todayKey() {
 
 function loadState() {
   try {
-    const s = localStorage.getItem('physioo-state');
-    if (s) state = { ...state, ...JSON.parse(s) };
+    const raw = localStorage.getItem('physioo-state');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      state = { ...state, ...parsed };
+    }
     migrateState();
   } catch(e) {}
 }
 
-// Migrate from old array format to object format
 function migrateState() {
-  for (const [date, val] of Object.entries(state.completions)) {
-    if (Array.isArray(val)) {
-      const obj = {};
-      val.forEach(id => { obj[id] = 1; });
-      state.completions[date] = obj;
-    }
+  const fromVersion = state.version || 0;
+  for (let v = fromVersion + 1; v <= STATE_VERSION; v++) {
+    if (MIGRATIONS[v]) state = MIGRATIONS[v](state);
+    state.version = v;
   }
+  if (fromVersion < STATE_VERSION) saveState();
 }
 
 function saveState() {
@@ -148,7 +182,13 @@ function saveState() {
 }
 
 // ── Exercise helpers ──
-function getEx(id) { return EXERCISES.find(e => e.id === id); }
+function getAllExercises() {
+  const edits = state.exerciseEdits || {};
+  const base = EXERCISES.map(ex => edits[ex.id] ? { ...ex, ...edits[ex.id] } : ex);
+  return [...base, ...(state.customExercises || [])];
+}
+
+function getEx(id) { return getAllExercises().find(e => e.id === id); }
 
 function getSessionsDone(id, dateKey) {
   return (state.completions[dateKey || todayKey()] || {})[id] || 0;
@@ -215,7 +255,7 @@ function getWeeklyDone(id) {
 }
 
 function calcStreak() {
-  const dailyExs = EXERCISES.filter(e => !e.weekly);
+  const dailyExs = getAllExercises().filter(e => !e.weekly);
   let streak = 0;
   let d = new Date();
   while (dailyExs.length > 0) {
@@ -233,14 +273,23 @@ function calcStreak() {
 //  RENDER — TODAY VIEW
 // ═══════════════════════════════════════════════════════
 function renderToday() {
-  const dailyExs = EXERCISES.filter(e => !e.weekly);
-  const doneCount = dailyExs.filter(ex => isExerciseDone(ex.id)).length;
-  const total = dailyExs.length;
-  const pct = Math.round((doneCount / total) * 100);
+  const allExs    = getAllExercises();
+  const dailyExs  = allExs.filter(e => !e.weekly);
+  const weeklyExs = allExs.filter(e => e.weekly);
+
+  // Progress: use session fractions so each pip moves the ring
+  const totalSessions = dailyExs.reduce((sum, ex) => sum + ex.sessions, 0);
+  const doneSessions  = dailyExs.reduce((sum, ex) =>
+    sum + Math.min(getSessionsDone(ex.id), ex.sessions), 0);
+  const sessionPct = totalSessions > 0 ? doneSessions / totalSessions : 0;
+  const pct = Math.round(sessionPct * 100);
+
+  // Big number still shows fully-completed exercises for clarity
+  const fullyDone = dailyExs.filter(ex => isExerciseDone(ex.id)).length;
   const circumference = 175.9;
 
-  document.getElementById('today-count').innerHTML = `${doneCount} <span>/ ${total}</span>`;
-  document.getElementById('progress-circle').style.strokeDashoffset = circumference * (1 - doneCount / total);
+  document.getElementById('today-count').innerHTML = `${fullyDone} <span>/ ${dailyExs.length}</span>`;
+  document.getElementById('progress-circle').style.strokeDashoffset = circumference * (1 - sessionPct);
   document.getElementById('ring-pct').textContent = pct + '%';
 
   const msgs = [
@@ -251,9 +300,9 @@ function renderToday() {
     'One more to go! ⭐',
     'All done — your knees thank you! 🎉'
   ];
-  const msgIdx = doneCount === total
+  const msgIdx = pct === 100
     ? msgs.length - 1
-    : Math.floor((doneCount / total) * (msgs.length - 1));
+    : Math.floor(sessionPct * (msgs.length - 1));
   document.getElementById('today-msg').textContent = msgs[msgIdx];
 
   const list = document.getElementById('exercise-list');
@@ -275,7 +324,6 @@ function renderToday() {
   });
 
   // Weekly section
-  const weeklyExs = EXERCISES.filter(e => e.weekly);
   if (weeklyExs.length) {
     list.appendChild(makeCatHeader('📅  This Week'));
     weeklyExs.forEach(ex => list.appendChild(buildCard(ex, cardIdx++)));
@@ -354,7 +402,7 @@ function buildCard(ex, index) {
 function renderHistory() {
   const container = document.getElementById('history-list');
   container.innerHTML = '';
-  const dailyExs = EXERCISES.filter(e => !e.weekly);
+  const dailyExs = getAllExercises().filter(e => !e.weekly);
 
   const keys = Object.keys(state.completions)
     .filter(k => {
@@ -379,7 +427,7 @@ function renderHistory() {
     div.innerHTML = `
       <div class="history-day-label">${label} — ${doneCount}/${dailyExs.length} daily</div>
       <div class="history-pill-row">
-        ${EXERCISES.map(ex => {
+        ${getAllExercises().map(ex => {
           const count = dayData[ex.id] || 0;
           const complete = count >= ex.sessions;
           const label = ex.sessions > 1
@@ -607,6 +655,7 @@ function switchView(view) {
     document.getElementById('nav-' + v).classList.toggle('active', v === view);
   });
   if (view === 'history') renderHistory();
+  if (view === 'settings') renderExercisesInSettings();
 }
 
 // ═══════════════════════════════════════════════════════
@@ -636,6 +685,7 @@ function loadSettingsUI() {
   document.getElementById('time-midday').value  = state.settings.middayTime  || '13:00';
   document.getElementById('time-evening').value = state.settings.eveningTime || '19:00';
   updateSettingsUI();
+  renderExercisesInSettings();
 }
 
 function confirmReset() {
@@ -647,6 +697,97 @@ function confirmReset() {
     document.getElementById('streak-num').textContent = '0';
     alert('All data cleared.');
   }
+}
+
+// ═══════════════════════════════════════════════════════
+//  EXERCISE EDITOR
+// ═══════════════════════════════════════════════════════
+function renderExercisesInSettings() {
+  const container = document.getElementById('settings-exercises-list');
+  if (!container) return;
+  const customIds = new Set((state.customExercises || []).map(e => e.id));
+  container.innerHTML = getAllExercises().map(ex => `
+    <div class="settings-ex-row">
+      <span class="settings-ex-icon">${ex.icon}</span>
+      <div class="settings-ex-info">
+        <div class="settings-ex-name">${ex.name}</div>
+        <div class="settings-ex-meta">${ex.sessions > 1 ? ex.sessions + '× per day' : 'Once daily'}${ex.weekly ? ' · Weekly' : ''}</div>
+      </div>
+      <div class="settings-ex-actions">
+        <button class="settings-ex-btn" onclick="openExerciseEditor('${ex.id}')" aria-label="Edit">✏️</button>
+        ${customIds.has(ex.id) ? `<button class="settings-ex-btn settings-ex-delete" onclick="deleteCustomExercise('${ex.id}')" aria-label="Delete">🗑️</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+let _editingExId = null;
+
+function openExerciseEditor(id) {
+  _editingExId = id || null;
+  const ex = id ? getEx(id) : null;
+  const customIds = new Set((state.customExercises || []).map(e => e.id));
+
+  document.getElementById('editor-heading').textContent = id ? 'Edit Exercise' : 'New Exercise';
+  document.getElementById('editor-icon').value     = ex ? ex.icon    : '💪';
+  document.getElementById('editor-name').value     = ex ? ex.name    : '';
+  document.getElementById('editor-sessions').value = ex ? ex.sessions : 1;
+  document.getElementById('editor-reps').value     = ex ? (ex.reps || '') : '';
+  document.getElementById('editor-desc').value     = ex ? (ex.desc || '') : '';
+  document.getElementById('editor-category').value = ex ? (ex.category || 'strength') : 'strength';
+  document.getElementById('editor-delete-btn').style.display = (id && customIds.has(id)) ? '' : 'none';
+
+  document.getElementById('editor-backdrop').classList.add('open');
+}
+
+function closeExerciseEditor() {
+  document.getElementById('editor-backdrop').classList.remove('open');
+}
+
+function saveExerciseEdit() {
+  const icon     = document.getElementById('editor-icon').value.trim() || '💪';
+  const name     = document.getElementById('editor-name').value.trim();
+  const sessions = Math.max(1, Math.min(10, parseInt(document.getElementById('editor-sessions').value) || 1));
+  const reps     = document.getElementById('editor-reps').value.trim();
+  const desc     = document.getElementById('editor-desc').value.trim();
+  const category = document.getElementById('editor-category').value;
+
+  if (!name) { document.getElementById('editor-name').focus(); return; }
+
+  const customIds = new Set((state.customExercises || []).map(e => e.id));
+
+  if (!_editingExId) {
+    state.customExercises = [...(state.customExercises || []), {
+      id: 'custom-' + Date.now(),
+      name, icon, sessions, reps, desc, category,
+      weekly: false,
+      freq: sessions > 1 ? `${sessions}× daily` : 'Daily',
+      timed: false, timerSecs: null,
+    }];
+  } else if (customIds.has(_editingExId)) {
+    state.customExercises = state.customExercises.map(ex =>
+      ex.id === _editingExId
+        ? { ...ex, name, icon, sessions, reps, desc, category, freq: sessions > 1 ? `${sessions}× daily` : 'Daily' }
+        : ex
+    );
+  } else {
+    state.exerciseEdits = state.exerciseEdits || {};
+    state.exerciseEdits[_editingExId] = { name, icon, sessions, reps, desc };
+  }
+
+  saveState();
+  renderToday();
+  renderExercisesInSettings();
+  closeExerciseEditor();
+}
+
+function deleteCustomExercise(id) {
+  if (!confirm('Delete this exercise? Its history will remain.')) return;
+  state.customExercises = (state.customExercises || []).filter(ex => ex.id !== id);
+  saveState();
+  renderToday();
+  renderExercisesInSettings();
+  closeExerciseEditor();
 }
 
 // ═══════════════════════════════════════════════════════

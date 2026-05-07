@@ -5,8 +5,8 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => {
       return cache.addAll([
-        '/index.html', '/manifest.json', '/style.css', '/app.js',
-        '/src/pip.mp3', '/src/tick.mp3', '/src/check.mp3', '/src/celebrate.mp3'
+        'index.html', 'manifest.json', 'style.css', 'app.js',
+        'src/pip.mp3', 'src/tick.mp3', 'src/check.mp3', 'src/celebrate.mp3'
       ]).catch(() => {});
     })
   );
@@ -59,8 +59,8 @@ function scheduleNotification(timeStr, title, body) {
   const t = setTimeout(() => {
     self.registration.showNotification(title, {
       body,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: self.registration.scope + 'icon-192.png',
+      badge: self.registration.scope + 'icon-192.png',
       tag: 'physio-reminder-' + timeStr,
       renotify: true,
       requireInteraction: false,
@@ -115,7 +115,7 @@ self.addEventListener('notificationclick', event => {
           return client.focus();
         }
       }
-      return clients.openWindow('/');
+      return clients.openWindow(self.registration.scope);
     })
   );
 });
