@@ -168,15 +168,31 @@
 <!-- BOTTOM NAV -->
 <div class="bottom-nav">
   <button class="nav-item active" id="nav-today" onclick="switchView('today')">
-    <span class="nav-icon">🏃</span>
+    <span class="nav-icon">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0M4 20h4l1.5-3m7.5 3l-1-5h-5l1-7"/>
+        <path d="m4 10l4-1l4-1l4 1.5l4 1.5"/>
+      </svg>
+    </span>
     <span class="nav-lbl">Today</span>
   </button>
   <button class="nav-item" id="nav-history" onclick="switchView('history')">
-    <span class="nav-icon">📊</span>
+    <span class="nav-icon">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 2v4m8-4v4"/>
+        <rect width="18" height="18" x="3" y="4" rx="2" fill="none"/>
+        <path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>
+      </svg>
+    </span>
     <span class="nav-lbl">History</span>
   </button>
   <button class="nav-item" id="nav-settings" onclick="switchView('settings')">
-    <span class="nav-icon">⚙️</span>
+    <span class="nav-icon">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0a2.34 2.34 0 0 0 3.319 1.915a2.34 2.34 0 0 1 2.33 4.033a2.34 2.34 0 0 0 0 3.831a2.34 2.34 0 0 1-2.33 4.033a2.34 2.34 0 0 0-3.319 1.915a2.34 2.34 0 0 1-4.659 0a2.34 2.34 0 0 0-3.32-1.915a2.34 2.34 0 0 1-2.33-4.033a2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+    </span>
     <span class="nav-lbl">Settings</span>
   </button>
 </div>

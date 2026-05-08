@@ -195,7 +195,7 @@ body {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);
-  font-weight: 400;
+  font-weight: 500;
   margin: 22px 4px 10px;
 }
 
@@ -700,13 +700,22 @@ body {
   font-family: 'Montserrat', sans-serif;
 }
 
-.nav-icon { font-size: 22px; }
+.nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: color var(--transition-fast);
+}
+
+.nav-item.active .nav-icon { color: var(--clay); }
 
 .nav-lbl {
   font-size: 10px;
   color: var(--text-muted);
   font-weight: 400;
   letter-spacing: 0.03em;
+  transition: color var(--transition-fast);
 }
 
 .nav-item.active .nav-lbl { color: var(--clay); font-weight: 500; }
