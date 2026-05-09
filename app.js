@@ -275,6 +275,15 @@ function isExerciseDone(id, dateKey) {
   return getSessionsDone(id, dateKey) >= ex.sessions;
 }
 
+// True when a weekly exercise's visit-count for the current week has hit its target.
+// Kept separate from isExerciseDone so that session-logging code (logSession, logRep,
+// startTimer) still caps on *today's* quota and doesn't silently no-op after the goal
+// is met on a previous day.
+function isWeeklyGoalMet(id) {
+  const ex = getEx(id);
+  return !!(ex.weekly && getWeeklyDone(id) >= (ex.weeklyTarget || 0));
+}
+
 function logSession(id) {
   const key = todayKey();
   if (!state.completions[key]) state.completions[key] = {};
@@ -398,11 +407,13 @@ function renderToday() {
     { key: 'balance',  label: 'Balance',  icon: '🧘' },
   ];
 
-  // Split into undone and done — done exercises go to a single pile at the bottom
-  const done = ex => isExerciseDone(ex.id);
-  const undoneDaily  = dailyExs.filter(ex => !done(ex));
-  const undoneWeekly = weeklyExs.filter(ex => !done(ex));
-  const doneAll      = allExs.filter(ex => done(ex));
+  // Split into undone and done — done exercises go to a single pile at the bottom.
+  // Weekly exercises are also considered done when their weekly visit-target is met,
+  // even if they haven't been completed again today.
+  const isDone = ex => isExerciseDone(ex.id) || isWeeklyGoalMet(ex.id);
+  const undoneDaily  = dailyExs.filter(ex => !isDone(ex));
+  const undoneWeekly = weeklyExs.filter(ex => !isDone(ex));
+  const doneAll      = allExs.filter(ex => isDone(ex));
 
   const knownCategories = new Set(categories.map(c => c.key));
   categories.forEach(cat => {
@@ -442,7 +453,7 @@ function makeCatHeader(text) {
 }
 
 function buildCard(ex, index) {
-  const done = isExerciseDone(ex.id);
+  const done = isExerciseDone(ex.id) || isWeeklyGoalMet(ex.id);
   const sessionsDone = getSessionsDone(ex.id);
 
   const card = document.createElement('div');
@@ -461,8 +472,12 @@ function buildCard(ex, index) {
 
   // Weekly progress footer
   if (ex.weekly) {
-    const weekDone = getWeeklyDone(ex.id);
-    sessionFooter = `<div class="session-foot"><span class="weekly-badge">weekly</span><span class="session-text">${weekDone} of ${ex.weeklyTarget}× this week</span></div>`;
+    const weekDone   = getWeeklyDone(ex.id);
+    const goalMet    = weekDone >= (ex.weeklyTarget || 0);
+    const weeklyText = goalMet
+      ? `goal met ✓ (${weekDone}/${ex.weeklyTarget} this week)`
+      : `${weekDone} of ${ex.weeklyTarget}× this week`;
+    sessionFooter = `<div class="session-foot"><span class="weekly-badge">weekly</span><span class="session-text">${weeklyText}</span></div>`;
   }
 
   // Freq chip (hide if multi-session — pips carry that info)
@@ -638,7 +653,21 @@ function updateModalSessionUI() {
   `).join('');
 
   const progressEl = document.getElementById('session-progress-text');
-  if (allDone) {
+  if (ex.weekly) {
+    const weeklyDone   = getWeeklyDone(currentExId);
+    const weeklyGoalMet = weeklyDone >= (ex.weeklyTarget || 0);
+    const todayStr = allDone
+      ? `All ${ex.sessions} sessions done today`
+      : done === 0 ? `${ex.sessions} sessions needed today`
+      : `${done} of ${ex.sessions} sessions done today`;
+    const weekStr = weeklyGoalMet
+      ? `✅ Weekly goal met — ${weeklyDone}/${ex.weeklyTarget} this week`
+      : `${weeklyDone} of ${ex.weeklyTarget}× this week`;
+    progressEl.innerHTML =
+      `<span>${todayStr}</span><br>` +
+      `<span class="week-progress-line${weeklyGoalMet ? ' met' : ''}">${weekStr}</span>`;
+    progressEl.className = 'session-progress-text';
+  } else if (allDone) {
     progressEl.textContent = `✅ All ${ex.sessions} sessions done today`;
     progressEl.className = 'session-progress-text all-done';
   } else {
@@ -653,13 +682,31 @@ function updateModalSessionUI() {
 
 function updateModalDoneBtn() {
   if (!currentExId) return;
-  const ex = getEx(currentExId);
-  const done = getSessionsDone(currentExId);
-  const allDone = isExerciseDone(currentExId);
+  const ex      = getEx(currentExId);
+  const todaySessions = getSessionsDone(currentExId);
+  const todayDone     = isExerciseDone(currentExId);  // today's quota met
   const btn = document.getElementById('done-exercise-btn');
 
+  if (ex.weekly) {
+    const weeklyDone    = getWeeklyDone(currentExId);
+    const weeklyGoalMet = weeklyDone >= (ex.weeklyTarget || 0);
+    if (weeklyGoalMet && !todayDone) {
+      // Goal already met via previous days — show status, tapping logs an extra session
+      btn.textContent = `✅ Weekly goal met — ${weeklyDone}/${ex.weeklyTarget} this week`;
+      btn.className = 'done-exercise-btn complete';
+    } else if (todayDone) {
+      btn.textContent = `✅ All ${ex.sessions} sessions done today`;
+      btn.className = 'done-exercise-btn complete';
+    } else {
+      btn.textContent = `✓  Log Session ${todaySessions + 1} of ${ex.sessions}`;
+      btn.className = 'done-exercise-btn';
+    }
+    updatePainSection();
+    return;
+  }
+
   if (ex.sessions === 1) {
-    if (allDone) {
+    if (todayDone) {
       btn.textContent = '↩ Mark as Not Done';
       btn.className = 'done-exercise-btn undone';
     } else {
@@ -667,11 +714,11 @@ function updateModalDoneBtn() {
       btn.className = 'done-exercise-btn';
     }
   } else {
-    if (allDone) {
+    if (todayDone) {
       btn.textContent = `✅ All ${ex.sessions} sessions complete`;
       btn.className = 'done-exercise-btn complete';
     } else {
-      btn.textContent = `✓  Log Session ${done + 1} of ${ex.sessions}`;
+      btn.textContent = `✓  Log Session ${todaySessions + 1} of ${ex.sessions}`;
       btn.className = 'done-exercise-btn';
     }
   }
