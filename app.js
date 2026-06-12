@@ -104,7 +104,7 @@ const EXERCISES = [
 //  completions  — { 'YYYY-MM-DD': { 'exercise-id': sessionCount } }
 //  customExercises — user-defined exercises (same shape as EXERCISES entries)
 // ═══════════════════════════════════════════════════════
-const STATE_VERSION = 5;
+const STATE_VERSION = 6;
 
 let state = {
   version: STATE_VERSION,
@@ -112,7 +112,7 @@ let state = {
   customExercises: [],
   exerciseEdits: {},
   hiddenExercises: [],
-  settings: { daily: false, morningTime: '08:00', middayTime: '13:00', eveningTime: '19:00', programName: 'Knee Rehabilitation' },
+  settings: { daily: false, morningTime: '08:00', middayTime: '13:00', eveningTime: '19:00', programName: 'Knee Rehabilitation', startDate: 'May 7, 2026' },
   streak: 0,
   exerciseOrder: [],
   painLevels: {},
@@ -171,6 +171,11 @@ const MIGRATIONS = {
       edits[id] = updated;
     }
     s.exerciseEdits = edits;
+    return s;
+  },
+  6: s => {
+    if (!s.settings) s.settings = {};
+    if (!s.settings.startDate) s.settings.startDate = 'May 7, 2026';
     return s;
   },
 };
@@ -266,6 +271,29 @@ function exerciseMeta(ex) {
 
 function getEx(id) { return getAllExercises().find(e => e.id === id); }
 
+function getExerciseAnalytics(id) {
+  const ex = getEx(id);
+  const today = todayKey();
+  const keys = Object.keys(state.completions)
+    .filter(k => k !== today && (state.completions[k]?.[id] || 0) > 0)
+    .sort().reverse();
+
+  let lastDoneStr = 'Never done before';
+  if (keys.length) {
+    const msPerDay = 86400000;
+    const days = Math.round((new Date(today) - new Date(keys[0])) / msPerDay);
+    lastDoneStr = days === 1 ? 'Last done yesterday'
+      : days === 0 ? 'Done earlier today'
+      : `Last done ${days} days ago`;
+  }
+
+  const weekStr = ex.weekly
+    ? `${getWeeklyDone(id)}/${ex.weeklyTarget || 0} visits this week`
+    : `${getWeekDates().reduce((n, d) => n + (getSessionsDone(id, d) > 0 ? 1 : 0), 0)} days active this week`;
+
+  return `${lastDoneStr} · ${weekStr}`;
+}
+
 function getSessionsDone(id, dateKey) {
   return (state.completions[dateKey || todayKey()] || {})[id] || 0;
 }
@@ -300,7 +328,7 @@ function logSession(id) {
     vibrate([40]);
   }
   saveState();
-  calcStreak();
+  updateWeekBadge();
   renderToday();
 }
 
@@ -313,7 +341,7 @@ function undoSession(id) {
     if (state.completions[key][id] === 0) delete state.completions[key][id];
   }
   saveState();
-  calcStreak();
+  updateWeekBadge();
   renderToday();
 }
 
@@ -339,25 +367,200 @@ function getWeeklyDone(id) {
   }, 0);
 }
 
-function calcStreak() {
+// ── Heatmap / week badge ──
+let _heatmapMode = 'completion';
+
+function setHeatmapMode(mode) {
+  _heatmapMode = mode;
+  document.getElementById('heatmap-btn-completion').classList.toggle('active', mode === 'completion');
+  document.getElementById('heatmap-btn-pain').classList.toggle('active', mode === 'pain');
+  document.getElementById('heatmap-legend-completion').style.display = mode === 'completion' ? '' : 'none';
+  document.getElementById('heatmap-legend-pain').style.display      = mode === 'pain'       ? '' : 'none';
+  renderHeatmap();
+}
+
+function dayAvgPain(dateKey) {
+  const dayPain = (state.painLevels || {})[dateKey];
+  if (!dayPain) return 0;
+  const vals = Object.values(dayPain).filter(v => v > 0);
+  return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0;
+}
+
+function painAvgToLevel(avg) {
+  if (avg === 0) return 0;
+  if (avg < 2)   return 1;
+  if (avg < 3)   return 2;
+  if (avg < 4)   return 3;
+  return 4;
+}
+
+function dayCompletionPct(dateKey) {
   const dailyExs = getAllExercises().filter(e => !e.weekly);
-  if (!dailyExs.length) { state.streak = 0; document.getElementById('streak-num').textContent = 0; return; }
-  let streak = 0;
-  let d = new Date();
-  // If today isn't complete yet, start counting from yesterday so the streak
-  // reflects what the user has already maintained (not reset to 0 each morning)
-  const todayStr = d.toISOString().split('T')[0];
-  const todayDone = dailyExs.every(ex => (state.completions[todayStr]?.[ex.id] || 0) >= ex.sessions);
-  if (!todayDone) d.setDate(d.getDate() - 1);
-  while (true) {
-    const key = d.toISOString().split('T')[0];
-    const dayData = state.completions[key] || {};
-    const allDone = dailyExs.every(ex => (dayData[ex.id] || 0) >= ex.sessions);
-    if (allDone) { streak++; d.setDate(d.getDate() - 1); }
-    else break;
+  if (!dailyExs.length) return 0;
+  const dayData = state.completions[dateKey] || {};
+  const total = dailyExs.reduce((sum, ex) => sum + ex.sessions, 0);
+  const done  = dailyExs.reduce((sum, ex) => sum + Math.min(dayData[ex.id] || 0, ex.sessions), 0);
+  return total > 0 ? done / total : 0;
+}
+
+function localDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function updateWeekBadge() {
+  const cellsEl = document.getElementById('week-mini-cells');
+  if (!cellsEl) return;
+  const todayStr = todayKey();
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  const dow = now.getDay();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - (dow === 0 ? 6 : dow - 1));
+  cellsEl.innerHTML = '';
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const key = localDateKey(d);
+    const isFuture = key > todayStr;
+    const pct = isFuture ? 0 : dayCompletionPct(key);
+    const level = isFuture ? 'future' : `level-${Math.min(4, Math.ceil(pct * 4))}`;
+    const cell = document.createElement('span');
+    cell.className = `week-mini-cell ${level}${key === todayStr ? ' today' : ''}`;
+    cellsEl.appendChild(cell);
   }
-  state.streak = streak;
-  document.getElementById('streak-num').textContent = streak;
+}
+
+function renderHeatmap() {
+  const grid = document.getElementById('heatmap-grid');
+  const monthsEl = document.getElementById('heatmap-months');
+  if (!grid) return;
+
+  const PAST_WEEKS = 52;
+  const FUTURE_WEEKS = 26;
+  const TOTAL_WEEKS = PAST_WEEKS + FUTURE_WEEKS;
+  const todayStr = todayKey();
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  // Anchor past section to Monday of the current week
+  const dow = today.getDay();
+  const currentMonday = new Date(today);
+  currentMonday.setDate(today.getDate() - (dow === 0 ? 6 : dow - 1));
+
+  // First column is (PAST_WEEKS-1) weeks before current Monday
+  const startDate = new Date(currentMonday);
+  startDate.setDate(currentMonday.getDate() - (PAST_WEEKS - 1) * 7);
+
+  const monthPositions = [];
+  let lastMonth = -1;
+
+  grid.innerHTML = '';
+  monthsEl.innerHTML = '';
+
+  for (let week = 0; week < TOTAL_WEEKS; week++) {
+    const col = document.createElement('div');
+    col.className = 'heatmap-col';
+    for (let dayOfWeek = 0; dayOfWeek < 7; dayOfWeek++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + week * 7 + dayOfWeek);
+      const dateKey = localDateKey(d);
+      const isFuture = dateKey > todayStr;
+      const pct = isFuture ? 0 : dayCompletionPct(dateKey);
+      const level = isFuture ? -1 : Math.min(4, Math.ceil(pct * 4));
+      const isToday = dateKey === todayStr;
+
+      const cell = document.createElement('button');
+      let cellClass = 'heatmap-cell';
+      if (isFuture) {
+        cellClass += ' future';
+      } else if (_heatmapMode === 'pain') {
+        cellClass += ` plevel-${painAvgToLevel(dayAvgPain(dateKey))}`;
+      } else {
+        cellClass += ` level-${level}`;
+      }
+      if (isToday) cellClass += ' today';
+      cell.className = cellClass;
+      cell.dataset.date = dateKey;
+      cell.setAttribute('aria-label', dateKey);
+      if (!isFuture) cell.addEventListener('click', () => selectHeatmapDay(dateKey));
+      col.appendChild(cell);
+
+      if (!isFuture) {
+        const m = d.getMonth();
+        if (m !== lastMonth) {
+          monthPositions.push({ month: d.toLocaleString('default', { month: 'short' }), col: week });
+          lastMonth = m;
+        }
+      }
+    }
+    grid.appendChild(col);
+  }
+
+  monthPositions.forEach(({ month, col }) => {
+    const span = document.createElement('span');
+    span.textContent = month;
+    span.style.gridColumn = col + 1;
+    monthsEl.appendChild(span);
+  });
+
+  // Scroll to center today horizontally
+  requestAnimationFrame(() => {
+    const container = grid.closest('.heatmap-container');
+    const todayCell = grid.querySelector('.heatmap-cell.today');
+    if (!container || !todayCell) return;
+    const containerRect = container.getBoundingClientRect();
+    const cellRect = todayCell.getBoundingClientRect();
+    const cellMid = cellRect.left - containerRect.left + container.scrollLeft + cellRect.width / 2;
+    container.scrollLeft = cellMid - container.clientWidth / 2;
+  });
+}
+
+function selectHeatmapDay(dateKey) {
+  // Deselect previous
+  document.querySelectorAll('.heatmap-cell.selected').forEach(c => c.classList.remove('selected'));
+  const cell = document.querySelector(`.heatmap-cell[data-date="${dateKey}"]`);
+  if (cell) cell.classList.add('selected');
+
+  const detail = document.getElementById('heatmap-day-detail');
+  const dayData = state.completions[dateKey] || {};
+  const dayPain = (state.painLevels || {})[dateKey] || {};
+  const allExs = getAllExercises();
+  const dailyExs = allExs.filter(e => !e.weekly);
+
+  if (!Object.keys(dayData).length) {
+    detail.innerHTML = `<div class="heatmap-detail-empty">No activity on ${formatDateLabel(dateKey)}</div>`;
+    detail.style.display = 'block';
+    return;
+  }
+
+  const doneCount = dailyExs.filter(ex => (dayData[ex.id] || 0) >= ex.sessions).length;
+  const pills = allExs.map(ex => {
+    const count = dayData[ex.id] || 0;
+    if (!count) return '';
+    const complete = count >= ex.sessions;
+    const partial = !complete && count > 0;
+    const pain = dayPain[ex.id];
+    const badge = pain ? ` <span class="pain-hist-badge p${pain}">${pain}</span>` : '';
+    const label = ex.sessions > 1
+      ? `${ex.icon} ${ex.name} <span style="opacity:0.65">${count}/${ex.sessions}</span>${badge}`
+      : `${ex.icon} ${ex.name}${badge}`;
+    return `<div class="history-pill ${complete ? 'done' : partial ? 'partial' : ''}">${label}</div>`;
+  }).join('');
+
+  detail.innerHTML = `
+    <div class="heatmap-detail-header">${formatDateLabel(dateKey)} — ${doneCount}/${dailyExs.length} daily</div>
+    <div class="history-pill-row">${pills}</div>
+  `;
+  detail.style.display = 'block';
+}
+
+function formatDateLabel(dateKey) {
+  const d = new Date(dateKey + 'T12:00:00');
+  return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
 }
 
 // ═══════════════════════════════════════════════════════
@@ -518,12 +721,17 @@ function buildCard(ex, index) {
 //  RENDER — HISTORY VIEW
 // ═══════════════════════════════════════════════════════
 function renderHistory() {
+  renderHeatmap();
+  document.getElementById('heatmap-day-detail').style.display = 'none';
+
   const container = document.getElementById('history-list');
   container.innerHTML = '';
   const dailyExs = getAllExercises().filter(e => !e.weekly);
 
+  const today = todayKey();
   const keys = Object.keys(state.completions)
     .filter(k => {
+      if (k === today) return false;
       const v = state.completions[k];
       return v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0;
     })
@@ -534,31 +742,34 @@ function renderHistory() {
     return;
   }
 
+  const header = document.createElement('div');
+  header.className = 'section-header';
+  header.textContent = 'Recent history';
+  container.appendChild(header);
+
   keys.slice(0, 30).forEach(dateKey => {
-    const dayData   = state.completions[dateKey] || {};
-    const dayPain   = (state.painLevels || {})[dateKey] || {};
-    const d = new Date(dateKey + 'T12:00:00');
-    const dateLabel = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+    const dayData = state.completions[dateKey] || {};
+    const dayPain = (state.painLevels || {})[dateKey] || {};
     const doneCount = dailyExs.filter(ex => (dayData[ex.id] || 0) >= ex.sessions).length;
 
     const div = document.createElement('div');
     div.className = 'history-day';
     div.innerHTML = `
-      <div class="history-day-label">${dateLabel} — ${doneCount}/${dailyExs.length} daily</div>
+      <div class="history-day-label">${formatDateLabel(dateKey)} — ${doneCount}/${dailyExs.length} daily</div>
       <div class="history-pill-row">
         ${getAllExercises().map(ex => {
-          const count    = dayData[ex.id] || 0;
+          const count = dayData[ex.id] || 0;
+          if (!count) return '';
           const complete = count >= ex.sessions;
           const partial  = !complete && count > 0;
           const painLevel = dayPain[ex.id];
           const painBadge = painLevel
-            ? ` <span class="pain-hist-badge p${painLevel}" title="Effort: ${painLevel}/5">${painLevel}</span>`
+            ? ` <span class="pain-hist-badge p${painLevel}">${painLevel}</span>`
             : '';
           const pillLabel = ex.sessions > 1
             ? `${ex.icon} ${ex.name} <span style="opacity:0.65">${count}/${ex.sessions}</span>${painBadge}`
             : `${ex.icon} ${ex.name}${painBadge}`;
-          const cls = complete ? 'done' : partial ? 'partial' : '';
-          return `<div class="history-pill ${cls}">${pillLabel}</div>`;
+          return `<div class="history-pill ${complete ? 'done' : 'partial'}">${pillLabel}</div>`;
         }).join('')}
       </div>
     `;
@@ -570,6 +781,17 @@ function renderHistory() {
 //  MODAL
 // ═══════════════════════════════════════════════════════
 let currentExId = null;
+let wakeLock = null;
+
+async function acquireWakeLock() {
+  try {
+    if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+  } catch(e) {}
+}
+
+function releaseWakeLock() {
+  try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch(e) {}
+}
 
 // Session timer state (Mode B)
 let timerInterval = null;
@@ -582,16 +804,75 @@ let repTimerInterval = null;
 let repTimerRunning = false;
 let repTimerRemaining = 0;
 
+function getSeenExercises() {
+  try { return JSON.parse(localStorage.getItem('physioo-seen-exs') || '[]'); } catch(e) { return []; }
+}
+
+function markExerciseSeen(id) {
+  const seen = getSeenExercises();
+  if (!seen.includes(id)) {
+    seen.push(id);
+    localStorage.setItem('physioo-seen-exs', JSON.stringify(seen));
+  }
+}
+
+function toggleModalDesc() {
+  const descEl   = document.getElementById('modal-desc');
+  const toggleEl = document.getElementById('modal-desc-toggle');
+  const collapsed = descEl.classList.toggle('modal-desc--collapsed');
+  toggleEl.textContent = collapsed ? 'Show instructions' : 'Hide instructions';
+  toggleEl.setAttribute('aria-expanded', String(!collapsed));
+}
+
+function updatePainSparkline(id) {
+  const sparklineEl = document.getElementById('pain-sparkline');
+  const dotsEl      = document.getElementById('pain-sparkline-dots');
+  const today       = new Date();
+  const data        = [];
+
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const key   = localDateKey(d);
+    const level = (state.painLevels?.[key]?.[id]) || 0;
+    data.push({ key, level });
+  }
+
+  if (!data.some(d => d.level > 0)) { sparklineEl.style.display = 'none'; return; }
+  sparklineEl.style.display = 'block';
+
+  dotsEl.innerHTML = data.map(({ level, key }) => {
+    const cls = level === 0 ? 'empty' : level <= 2 ? 'low' : level === 3 ? 'mid' : 'high';
+    return `<div class="pain-spark-dot ${cls}" title="${key}${level ? ': ' + level : ''}">${level || ''}</div>`;
+  }).join('');
+}
+
 function openModal(id) {
   const ex = getEx(id);
+  const exerciseChanged = currentExId !== id;
   currentExId = id;
-  stopTimer();
+
+  if (exerciseChanged) { stopTimer(); stopRepTimer(); }
 
   document.getElementById('modal-title').textContent = ex.name;
-  document.getElementById('modal-icon').textContent = ex.icon;
-  document.getElementById('modal-desc').textContent = ex.desc;
-  document.getElementById('modal-reps').textContent = ex.reps;
-  document.getElementById('modal-freq').textContent = ex.freq;
+  document.getElementById('modal-icon').textContent  = ex.icon;
+  document.getElementById('modal-freq').textContent  = ex.freq;
+  document.getElementById('modal-reps').textContent  = ex.reps;
+
+  const analyticsEl   = document.getElementById('modal-analytics');
+  const analyticsText = getExerciseAnalytics(id);
+  document.getElementById('modal-analytics-text').textContent = analyticsText;
+  analyticsEl.style.display = analyticsText ? 'block' : 'none';
+
+  // Description: collapsed by default after first open
+  const descEl   = document.getElementById('modal-desc');
+  const toggleEl = document.getElementById('modal-desc-toggle');
+  descEl.textContent = ex.desc;
+  const alreadySeen = getSeenExercises().includes(id);
+  descEl.classList.toggle('modal-desc--collapsed', alreadySeen);
+  toggleEl.textContent = alreadySeen ? 'Show instructions' : 'Hide instructions';
+  toggleEl.setAttribute('aria-expanded', String(!alreadySeen));
+  if (!alreadySeen) markExerciseSeen(id);
 
   // Session tracker
   const tracker = document.getElementById('session-tracker');
@@ -602,17 +883,17 @@ function openModal(id) {
   const repSection = document.getElementById('rep-section');
   if (ex.mode === 'reps') {
     repSection.style.display = 'block';
-    currentRepCount = 0;
-    stopRepTimer();
+    if (exerciseChanged) { currentRepCount = 0; repTimerRemaining = ex.repTimerSecs || 0; }
     updateRepUI();
     if (ex.repTimerSecs) {
       document.getElementById('rep-timer-wrap').style.display = 'block';
       document.getElementById('rep-advance-btn').style.display = 'none';
-      repTimerRemaining = ex.repTimerSecs;
-      updateRepTimerDisplay(ex.repTimerSecs, ex.repTimerSecs);
-      document.getElementById('rep-timer-start-btn').textContent = '▶ Start';
-      document.getElementById('rep-timer-start-btn').classList.remove('active');
-      document.getElementById('rep-timer-reset-btn').style.display = 'none';
+      updateRepTimerDisplay(repTimerRemaining, ex.repTimerSecs);
+      const repBtn = document.getElementById('rep-timer-start-btn');
+      repBtn.textContent = repTimerRunning ? '⏸ Pause'
+        : repTimerRemaining < ex.repTimerSecs ? '▶ Resume' : '▶ Start';
+      repBtn.classList.toggle('active', repTimerRunning);
+      document.getElementById('rep-timer-reset-btn').style.display = repTimerRunning ? 'flex' : 'none';
     } else {
       document.getElementById('rep-timer-wrap').style.display = 'none';
       document.getElementById('rep-advance-btn').style.display = 'block';
@@ -625,18 +906,22 @@ function openModal(id) {
   const timerSection = document.getElementById('timer-section');
   if (ex.mode === 'session-timer') {
     timerSection.style.display = 'block';
-    timerRemaining = ex.sessionTimerSecs;
-    updateTimerDisplay(ex.sessionTimerSecs, ex.sessionTimerSecs);
-    document.getElementById('timer-start-btn').textContent = '▶ Start';
-    document.getElementById('timer-start-btn').classList.remove('active');
-    document.getElementById('timer-reset-btn').style.display = 'none';
+    if (exerciseChanged) timerRemaining = ex.sessionTimerSecs;
+    updateTimerDisplay(timerRemaining, ex.sessionTimerSecs);
+    const timerBtn = document.getElementById('timer-start-btn');
+    timerBtn.textContent = timerRunning ? '⏸ Pause'
+      : timerRemaining < ex.sessionTimerSecs ? '▶ Resume' : '▶ Start';
+    timerBtn.classList.toggle('active', timerRunning);
+    document.getElementById('timer-reset-btn').style.display = timerRunning ? 'flex' : 'none';
     document.getElementById('timer-lbl').textContent = ex.sessionTimerSecs >= 60 ? 'remaining' : 'seconds';
   } else {
     timerSection.style.display = 'none';
   }
 
   updateModalDoneBtn(); // also calls updatePainSection()
+  updatePainSparkline(id);
   document.getElementById('modal-backdrop').classList.add('open');
+  acquireWakeLock();
 }
 
 function updateModalSessionUI() {
@@ -745,6 +1030,7 @@ function setPainLevel(level) {
   state.painLevels[key][currentExId] = level;
   saveState();
   updatePainSection();
+  updatePainSparkline(currentExId);
 }
 
 function closeModal(e) {
@@ -755,6 +1041,7 @@ function closeModalDirect() {
   stopTimer();
   stopRepTimer();
   document.getElementById('modal-backdrop').classList.remove('open');
+  releaseWakeLock();
 }
 
 function toggleExerciseDone() {
@@ -1038,6 +1325,7 @@ function celebrate() {
 //  VIEW SWITCHING
 // ═══════════════════════════════════════════════════════
 function switchView(view) {
+  document.getElementById('confetti-container').innerHTML = '';
   ['today','history','settings'].forEach(v => {
     document.getElementById('view-' + v).classList.toggle('active', v === view);
     document.getElementById('nav-' + v).classList.toggle('active', v === view);
@@ -1074,28 +1362,99 @@ function loadSettingsUI() {
   document.getElementById('time-evening').value = state.settings.eveningTime || '19:00';
   const programName = state.settings.programName || 'Knee Rehabilitation';
   document.getElementById('program-name-display').textContent = programName;
+  document.getElementById('topbar-sub').textContent = programName;
+  const startDate = state.settings.startDate || 'May 7, 2026';
+  document.getElementById('program-start-display').textContent = startDate;
   updateSettingsUI();
   renderExercisesInSettings();
 }
 
+// ── Text-input bottom sheet ──
+let _textInputCallback = null;
+
+function openTextInput(title, label, current, onSave) {
+  _textInputCallback = onSave;
+  document.getElementById('text-input-title').textContent = title;
+  document.getElementById('text-input-label').textContent = label;
+  document.getElementById('text-input-field').value = current;
+  document.getElementById('text-input-backdrop').classList.add('open');
+  setTimeout(() => document.getElementById('text-input-field').focus(), 100);
+}
+
+function closeTextInput() {
+  document.getElementById('text-input-backdrop').classList.remove('open');
+  _textInputCallback = null;
+}
+
+function confirmTextInput() {
+  const val = document.getElementById('text-input-field').value.trim();
+  if (_textInputCallback) _textInputCallback(val);
+  closeTextInput();
+}
+
+// ── Confirm / alert bottom sheet ──
+let _confirmCallback = null;
+
+function openConfirm({ title = 'Confirm', message, confirmLabel = 'OK', cancelLabel = null, danger = false, onConfirm = null } = {}) {
+  _confirmCallback = onConfirm;
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-message').textContent = message;
+  const okBtn = document.getElementById('confirm-ok-btn');
+  okBtn.textContent = confirmLabel;
+  okBtn.className = danger ? 'done-exercise-btn undone' : 'done-exercise-btn';
+  const cancelBtn = document.getElementById('confirm-cancel-btn');
+  cancelBtn.style.display = cancelLabel ? 'block' : 'none';
+  if (cancelLabel) cancelBtn.textContent = cancelLabel;
+  document.getElementById('confirm-backdrop').classList.add('open');
+}
+
+function closeConfirm() {
+  document.getElementById('confirm-backdrop').classList.remove('open');
+  _confirmCallback = null;
+}
+
+function executeConfirm() {
+  const cb = _confirmCallback;
+  closeConfirm();
+  if (cb) cb();
+}
+
 function editProgramName() {
   const current = state.settings.programName || 'Knee Rehabilitation';
-  const name = prompt('Program name:', current);
-  if (name === null) return;
-  state.settings.programName = name.trim() || current;
-  saveState();
-  document.getElementById('program-name-display').textContent = state.settings.programName;
+  openTextInput('Program name', 'Name', current, val => {
+    if (!val) return;
+    state.settings.programName = val;
+    saveState();
+    document.getElementById('program-name-display').textContent = val;
+    document.getElementById('topbar-sub').textContent = val;
+  });
+}
+
+function editStartDate() {
+  const current = state.settings.startDate || 'May 7, 2026';
+  openTextInput('Program start date', 'Started', current, val => {
+    if (!val) return;
+    state.settings.startDate = val;
+    saveState();
+    document.getElementById('program-start-display').textContent = val;
+  });
 }
 
 function confirmReset() {
-  if (confirm('Reset all your history and streak? This cannot be undone.')) {
-    state.completions = {};
-    state.streak = 0;
-    saveState();
-    renderToday();
-    document.getElementById('streak-num').textContent = '0';
-    alert('All data cleared.');
-  }
+  openConfirm({
+    title: 'Reset data',
+    message: 'Reset all your history? This cannot be undone.',
+    confirmLabel: 'Reset',
+    cancelLabel: 'Cancel',
+    danger: true,
+    onConfirm: () => {
+      state.completions = {};
+      state.streak = 0;
+      saveState();
+      renderToday();
+      openConfirm({ title: 'Done', message: 'All data cleared.' });
+    },
+  });
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1128,6 +1487,7 @@ function renderExercisesInSettings() {
           <button class="settings-ex-btn" onclick="moveExercise('${ex.id}',-1)" aria-label="Move up" ${upDisabled}>↑</button>
           <button class="settings-ex-btn" onclick="moveExercise('${ex.id}',1)" aria-label="Move down" ${downDisabled}>↓</button>
           <button class="settings-ex-btn" onclick="openExerciseEditor('${ex.id}')" aria-label="Edit">✏️</button>
+          <button class="settings-ex-btn" onclick="duplicateExercise('${ex.id}')" aria-label="Duplicate">⎘</button>
           ${removeBtn}
         </div>
       </div>`;
@@ -1151,11 +1511,19 @@ function renderExercisesInSettings() {
 }
 
 function hideExercise(id) {
-  if (!confirm('Remove this exercise from your program? You can restore it any time in Settings.')) return;
-  state.hiddenExercises = [...new Set([...(state.hiddenExercises || []), id])];
-  saveState();
-  renderToday();
-  renderExercisesInSettings();
+  openConfirm({
+    title: 'Remove exercise',
+    message: 'Remove this exercise from your program? You can restore it any time in Settings.',
+    confirmLabel: 'Remove',
+    cancelLabel: 'Cancel',
+    danger: true,
+    onConfirm: () => {
+      state.hiddenExercises = [...new Set([...(state.hiddenExercises || []), id])];
+      saveState();
+      renderToday();
+      renderExercisesInSettings();
+    },
+  });
 }
 
 function restoreExercise(id) {
@@ -1206,8 +1574,35 @@ function toggleEditorRepTimer() {
   document.getElementById('editor-rep-timer-secs-row').style.display = on ? 'flex' : 'none';
 }
 
+function duplicateExercise(id) {
+  const ex = getEx(id);
+  if (!ex) return;
+  _duplicateSource = ex;
+  openExerciseEditor(null);
+  document.getElementById('editor-heading').textContent = 'Duplicate Exercise';
+  document.getElementById('editor-icon').value     = ex.icon;
+  document.getElementById('editor-name').value     = ex.name + ' (copy)';
+  document.getElementById('editor-reps').value     = ex.reps || '';
+  document.getElementById('editor-desc').value     = ex.desc || '';
+  document.getElementById('editor-category').value = ex.category || 'strength';
+  setEditorFreq(ex.weekly ? 'weekly' : 'daily');
+  document.getElementById('editor-sessions').value      = ex.sessions || 1;
+  document.getElementById('editor-weekly-target').value = ex.weeklyTarget || 3;
+  setEditorMode(ex.mode || 'manual');
+  document.getElementById('editor-timer-mins').value = ex.sessionTimerSecs ? Math.floor(ex.sessionTimerSecs / 60) : 0;
+  document.getElementById('editor-timer-secs').value = ex.sessionTimerSecs ? ex.sessionTimerSecs % 60 : 30;
+  document.getElementById('editor-reps-per-session').value = ex.repsPerSession || 3;
+  const repTimerOn = !!(ex.repTimerSecs);
+  document.getElementById('editor-rep-timer-toggle').classList.toggle('on', repTimerOn);
+  document.getElementById('editor-rep-timer-secs-row').style.display = repTimerOn ? 'flex' : 'none';
+  document.getElementById('editor-rep-timer-secs').value = ex.repTimerSecs || 15;
+}
+
+let _duplicateSource = null;
+
 function openExerciseEditor(id) {
   _editingExId = id || null;
+  _duplicateSource = null;
   const ex = id ? getEx(id) : null;
   const customIds = new Set((state.customExercises || []).map(e => e.id));
 
@@ -1299,12 +1694,20 @@ function saveExerciseEdit() {
 }
 
 function deleteCustomExercise(id) {
-  if (!confirm('Delete this exercise? Its history will remain.')) return;
-  state.customExercises = (state.customExercises || []).filter(ex => ex.id !== id);
-  saveState();
-  renderToday();
-  renderExercisesInSettings();
-  closeExerciseEditor();
+  openConfirm({
+    title: 'Delete exercise',
+    message: 'Delete this exercise? Its history will remain.',
+    confirmLabel: 'Delete',
+    cancelLabel: 'Cancel',
+    danger: true,
+    onConfirm: () => {
+      state.customExercises = (state.customExercises || []).filter(ex => ex.id !== id);
+      saveState();
+      renderToday();
+      renderExercisesInSettings();
+      closeExerciseEditor();
+    },
+  });
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1335,7 +1738,7 @@ function importData() {
       try {
         mergeImportedState(JSON.parse(ev.target.result));
       } catch(_) {
-        alert('Could not read file — make sure it\'s a valid Physioo export.');
+        openConfirm({ title: 'Import failed', message: 'Could not read file — make sure it\'s a valid Physioo export.' });
       }
     };
     reader.readAsText(file);
@@ -1375,10 +1778,26 @@ function mergeImportedState(imported) {
     }
   }
 
+  // Merge built-in exercise overrides — add imported edits for IDs not already overridden locally
+  const importedEdits = imported.exerciseEdits || {};
+  if (!state.exerciseEdits) state.exerciseEdits = {};
+  for (const [id, edit] of Object.entries(importedEdits)) {
+    if (!state.exerciseEdits[id]) state.exerciseEdits[id] = edit;
+  }
+
+  // Merge hidden exercises — union of both sets
+  const hiddenSet = new Set([...(state.hiddenExercises || []), ...(imported.hiddenExercises || [])]);
+  state.hiddenExercises = [...hiddenSet];
+
+  // Adopt imported exercise order only when the current state has none
+  if (!(state.exerciseOrder || []).length && (imported.exerciseOrder || []).length) {
+    state.exerciseOrder = imported.exerciseOrder;
+  }
+
   saveState();
-  calcStreak();
+  updateWeekBadge();
   renderToday();
-  alert('Import complete — existing entries were preserved.');
+  openConfirm({ title: 'Import complete', message: 'Existing entries were preserved.' });
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1410,21 +1829,6 @@ function scheduleNotifications() {
   });
 }
 
-function showStreak() {
-  const s = state.streak;
-  const msg = s === 0
-    ? 'Complete all daily exercises to start your streak!'
-    : s === 1
-    ? 'One day down — keep going tomorrow!'
-    : `You're crushing it — your knees are getting stronger!`;
-  document.getElementById('streak-sheet-num').textContent = s;
-  document.getElementById('streak-sheet-msg').textContent = msg;
-  document.getElementById('streak-backdrop').classList.add('open');
-}
-
-function closeStreakSheet() {
-  document.getElementById('streak-backdrop').classList.remove('open');
-}
 
 // ═══════════════════════════════════════════════════════
 //  PWA INSTALL
@@ -1451,6 +1855,14 @@ function triggerInstall() {
   });
 }
 
+// Re-acquire wake lock when the page becomes visible again (OS releases it on screen-off)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' &&
+      document.getElementById('modal-backdrop').classList.contains('open')) {
+    acquireWakeLock();
+  }
+});
+
 // ═══════════════════════════════════════════════════════
 //  SERVICE WORKER
 // ═══════════════════════════════════════════════════════
@@ -1464,6 +1876,6 @@ if ('serviceWorker' in navigator) {
 //  INIT
 // ═══════════════════════════════════════════════════════
 loadState();
-calcStreak();
+updateWeekBadge();
 renderToday();
 loadSettingsUI();

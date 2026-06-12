@@ -33,13 +33,15 @@
     </svg>
     <div>
       <div class="topbar-title">Physioo</div>
-      <div class="topbar-sub">Your physio program</div>
+      <div class="topbar-sub" id="topbar-sub">Your physio program</div>
     </div>
   </div>
-  <div class="streak-badge" onclick="showStreak()">
-    <span class="flame">🔥</span>
-    <span id="streak-num">0</span> day streak
-  </div>
+  <button class="week-mini-heatmap" id="week-mini-heatmap" onclick="switchView('history')" aria-label="This week's activity">
+    <div id="week-mini-cells"></div>
+    <div class="week-mini-labels">
+      <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+    </div>
+  </button>
 </div>
 
 <!-- MAIN -->
@@ -87,7 +89,38 @@
 
   <!-- HISTORY VIEW -->
   <div id="view-history" class="view">
-    <div class="section-header" style="margin-top:16px">Your history</div>
+    <div class="section-header" style="margin-top:16px">Activity</div>
+    <div class="heatmap-mode-row">
+      <button class="heatmap-mode-btn active" id="heatmap-btn-completion" onclick="setHeatmapMode('completion')">Completion</button>
+      <button class="heatmap-mode-btn" id="heatmap-btn-pain" onclick="setHeatmapMode('pain')">Pain</button>
+    </div>
+    <div class="heatmap-container">
+      <div class="heatmap-month-labels" id="heatmap-months"></div>
+      <div class="heatmap-grid-wrap">
+        <div class="heatmap-day-labels">
+          <span>Mon</span><span>Wed</span><span>Fri</span>
+        </div>
+        <div class="heatmap-grid" id="heatmap-grid"></div>
+      </div>
+      <div class="heatmap-legend" id="heatmap-legend-completion">
+        <span class="heatmap-legend-label">Less</span>
+        <span class="heatmap-legend-swatch level-0"></span>
+        <span class="heatmap-legend-swatch level-1"></span>
+        <span class="heatmap-legend-swatch level-2"></span>
+        <span class="heatmap-legend-swatch level-3"></span>
+        <span class="heatmap-legend-swatch level-4"></span>
+        <span class="heatmap-legend-label">More</span>
+      </div>
+      <div class="heatmap-legend" id="heatmap-legend-pain" style="display:none">
+        <span class="heatmap-legend-label">Low</span>
+        <span class="heatmap-legend-swatch plevel-1"></span>
+        <span class="heatmap-legend-swatch plevel-2"></span>
+        <span class="heatmap-legend-swatch plevel-3"></span>
+        <span class="heatmap-legend-swatch plevel-4"></span>
+        <span class="heatmap-legend-label">High</span>
+      </div>
+    </div>
+    <div id="heatmap-day-detail" class="heatmap-day-detail" style="display:none"></div>
     <div id="history-list"></div>
   </div>
 
@@ -150,9 +183,9 @@
       <div class="setting-row">
         <div>
           <div class="setting-lbl">Started</div>
-          <div class="setting-sub">May 7, 2026</div>
+          <div class="setting-sub" id="program-start-display">May 7, 2026</div>
         </div>
-        <span style="font-size:18px">📅</span>
+        <button class="settings-ex-txt-btn" onclick="editStartDate()">Edit</button>
       </div>
     </div>
 
@@ -183,7 +216,7 @@
       <div class="setting-row" style="cursor:pointer" onclick="confirmReset()">
         <div>
           <div class="setting-lbl" style="color:#c0392b">Reset all data</div>
-          <div class="setting-sub">Clear history and streak</div>
+          <div class="setting-sub">Clear all history</div>
         </div>
         <span style="font-size:18px">🗑️</span>
       </div>
@@ -240,15 +273,6 @@
       <div class="modal-icon-row">
         <div class="modal-big-icon" id="modal-icon">🏋️</div>
         <div class="modal-freq-chip" id="modal-freq">Daily</div>
-      </div>
-
-      <!-- Description -->
-      <div class="modal-desc" id="modal-desc"></div>
-
-      <!-- Prescription -->
-      <div class="modal-reps-card">
-        <div class="modal-reps-label">Prescription</div>
-        <div class="modal-reps-value" id="modal-reps"></div>
       </div>
 
       <!-- Session tracker (multi-session exercises only) -->
@@ -329,16 +353,47 @@
       <!-- Pain / effort rating (shown when exercise is fully done for the day) -->
       <div id="pain-section" style="display:none">
         <div class="pain-card">
-          <div class="pain-label">How does it feel?</div>
-          <div class="pain-sub">Rate effort / discomfort — 1 easy, 5 very painful</div>
+          <div class="pain-label">How did it feel?</div>
+          <div class="pain-sub">1 = no discomfort · 5 = had to stop</div>
           <div class="pain-row" id="pain-row">
-            <button class="pain-btn" onclick="setPainLevel(1)" aria-label="1 - Easy">1</button>
+            <button class="pain-btn" onclick="setPainLevel(1)" aria-label="1 - No discomfort">1</button>
             <button class="pain-btn" onclick="setPainLevel(2)" aria-label="2 - Mild">2</button>
             <button class="pain-btn" onclick="setPainLevel(3)" aria-label="3 - Moderate">3</button>
-            <button class="pain-btn" onclick="setPainLevel(4)" aria-label="4 - Hard">4</button>
-            <button class="pain-btn" onclick="setPainLevel(5)" aria-label="5 - Very painful">5</button>
+            <button class="pain-btn" onclick="setPainLevel(4)" aria-label="4 - Significant">4</button>
+            <button class="pain-btn" onclick="setPainLevel(5)" aria-label="5 - Had to stop">5</button>
           </div>
         </div>
+      </div>
+
+      <!-- Pain trend sparkline — last 14 days of pain ratings -->
+      <div id="pain-sparkline" style="display:none">
+        <div class="pain-sparkline-card">
+          <div class="pain-sparkline-header">
+            <span class="pain-sparkline-label">Pain trend</span>
+            <span class="pain-sparkline-range">14 days</span>
+          </div>
+          <div class="pain-sparkline-dots" id="pain-sparkline-dots"></div>
+        </div>
+      </div>
+
+      <!-- Prescription -->
+      <div class="modal-reps-card">
+        <div class="modal-reps-label">Prescription</div>
+        <div class="modal-reps-value" id="modal-reps"></div>
+      </div>
+
+      <!-- Activity summary -->
+      <div class="modal-reps-card" id="modal-analytics" style="display:none">
+        <div class="modal-reps-label">Activity</div>
+        <div class="modal-reps-value" id="modal-analytics-text" style="font-size:13px;color:var(--text-secondary)"></div>
+      </div>
+
+      <!-- Description (collapsible after first open) -->
+      <div class="modal-desc-wrap">
+        <button class="modal-desc-toggle" id="modal-desc-toggle" onclick="toggleModalDesc()" aria-expanded="true">
+          Hide instructions
+        </button>
+        <div class="modal-desc" id="modal-desc"></div>
       </div>
 
     </div>
@@ -456,21 +511,36 @@
   </div>
 </div>
 
-<!-- STREAK SHEET -->
-<div class="modal-backdrop" id="streak-backdrop" onclick="if(event.target===this)closeStreakSheet()">
-  <div class="modal-sheet" id="streak-sheet">
+<!-- CONFIRM / ALERT SHEET (reusable) -->
+<div class="modal-backdrop" id="confirm-backdrop" onclick="if(event.target===this)closeConfirm()">
+  <div class="modal-sheet" id="confirm-sheet">
     <div class="modal-handle"></div>
     <div class="modal-header">
-      <div class="modal-title">Your Streak</div>
-      <button class="modal-close" onclick="closeStreakSheet()">✕</button>
+      <div class="modal-title" id="confirm-title">Confirm</div>
+      <button class="modal-close" onclick="closeConfirm()">✕</button>
     </div>
     <div class="modal-body">
-      <div class="streak-sheet-body">
-        <div class="streak-sheet-flame">🔥</div>
-        <div class="streak-sheet-num" id="streak-sheet-num">0</div>
-        <div class="streak-sheet-unit">day streak</div>
-        <div class="streak-sheet-msg" id="streak-sheet-msg"></div>
+      <p class="confirm-message" id="confirm-message"></p>
+      <button class="done-exercise-btn" id="confirm-ok-btn" onclick="executeConfirm()">OK</button>
+      <button class="undo-session-btn" id="confirm-cancel-btn" onclick="closeConfirm()" style="display:none">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- TEXT INPUT SHEET (reusable: program name, start date, etc.) -->
+<div class="modal-backdrop" id="text-input-backdrop" onclick="if(event.target===this)closeTextInput()">
+  <div class="modal-sheet" id="text-input-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title" id="text-input-title">Edit</div>
+      <button class="modal-close" onclick="closeTextInput()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="editor-field">
+        <label class="editor-label" id="text-input-label"></label>
+        <input class="editor-input" id="text-input-field" type="text">
       </div>
+      <button class="done-exercise-btn" style="margin-top:12px" onclick="confirmTextInput()">Save</button>
     </div>
   </div>
 </div>

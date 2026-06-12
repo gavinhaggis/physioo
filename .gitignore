@@ -1,4 +1,24 @@
+# macOS
 .DS_Store
+
+# Dependencies
 node_modules/
+
+# Claude tooling
+CLAUDE.md
+Code style.md
 Coding Style Guide.md
 
+# Dev notes
+todo.md
+mav.html
+
+# Test infrastructure
+package.json
+package-lock.json
+playwright.config.js
+tests/
+test-results/
+
+# Unused local assets
+src/*.svg
