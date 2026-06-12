@@ -1,4 +1,4 @@
-const CACHE_NAME = 'physio-v4';
+const CACHE_NAME = 'physio-v5';
 
 // Install: cache core assets
 self.addEventListener('install', event => {
